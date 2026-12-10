@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>句读 · 整句听写</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2300A870'/%3E%3Ctext x='16' y='23' font-size='19' font-family='serif' fill='white' text-anchor='middle'%3E%E5%8F%A5%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/base.css?v=20261210j">
-<link rel="stylesheet" href="css/layout.css?v=20261210j">
-<link rel="stylesheet" href="css/practice.css?v=20261210j">
+<link rel="stylesheet" href="css/base.css?v=20261210k">
+<link rel="stylesheet" href="css/layout.css?v=20261210k">
+<link rel="stylesheet" href="css/practice.css?v=20261210k">
 <script>
   /* 兜底：脚本异常时也不要一直卡在骨架页 */
   setTimeout(function () {
@@ -248,58 +248,71 @@
       </section>
 
       <section class="view" id="view-sentences">
-        <div class="page-head">
-          <div>
+        <header class="pg-head">
+          <button class="pg-back" data-view="me" title="返回"><svg><use href="#i-left"/></svg></button>
+          <div class="pg-title">
             <h1>句子库</h1>
-            <p class="page-sub">所有课程的每一句都在这里。搜英文、搜中文，或者直接点一句就开练。</p>
+            <p>全部课程的原句集合，点一句就开练</p>
           </div>
-          <div class="page-head-actions">
+          <div class="pg-actions">
             <div class="lib-search">
               <svg><use href="#i-search"/></svg>
-              <input id="libSearch" type="text" placeholder="搜句子…" autocomplete="off">
+              <input id="libSearch" type="text" placeholder="搜英文或中文…" autocomplete="off">
             </div>
           </div>
-        </div>
+        </header>
+        <div class="pg-summary" id="libStats"></div>
         <div class="lib-list" id="libList"></div>
       </section>
 
       <section class="view" id="view-phonetics">
-        <div class="page-head">
-          <div>
+        <header class="pg-head">
+          <button class="pg-back" data-view="me" title="返回"><svg><use href="#i-left"/></svg></button>
+          <div class="pg-title">
             <h1>音标专题</h1>
-            <p class="page-sub">44 个音标逐个拆解：口型要点 + 例词（标出是哪些字母发的这个音）+ 一句满是这个音的例句，点一下就能听，也能直接进听写。</p>
+            <p>逐个拆解口型、例词与例句</p>
           </div>
-          <div class="page-head-actions">
+          <div class="pg-actions">
             <div class="seg" id="phAccent">
               <button class="seg-item is-on" data-accent="us">美式 K.K.</button>
               <button class="seg-item" data-accent="uk">英式 DJ</button>
             </div>
           </div>
-        </div>
+        </header>
 
-        <div class="ph-bar">
-          <div class="seg" id="phFilter">
-            <button class="seg-item is-on" data-g="all">全部</button>
-            <button class="seg-item" data-g="vowel">单元音</button>
-            <button class="seg-item" data-g="diph">双元音</button>
-            <button class="seg-item" data-g="cons">辅音</button>
+        <div class="ph-hero">
+          <div class="ph-hero-main">
+            <span class="ph-hero-kicker"><svg><use href="#i-ipa"/></svg>国际音标</span>
+            <div class="ph-hero-num"><b id="phTotal">44</b><span>个音标</span></div>
+            <p id="phHeroSub">美式 K.K. · 元音与辅音逐个拆解</p>
           </div>
-          <div class="ph-actions">
+          <div class="ph-hero-actions">
             <button class="btn btn-ghost" id="phPlayAll"><svg><use href="#i-volume"/></svg>连听这一组</button>
             <button class="btn btn-primary" id="phPractice"><svg><use href="#i-play"/></svg>整组听写</button>
           </div>
+        </div>
+
+        <div class="ph-bar">
+          <div class="seg ph-filter" id="phFilter">
+            <button class="seg-item is-on" data-g="all">全部 <em>44</em></button>
+            <button class="seg-item" data-g="vowel">单元音 <em>0</em></button>
+            <button class="seg-item" data-g="diph">双元音 <em>0</em></button>
+            <button class="seg-item" data-g="cons">辅音 <em>0</em></button>
+          </div>
+          <span class="ph-count" id="phCount"></span>
         </div>
 
         <div class="ph-grid" id="phGrid"></div>
       </section>
 
       <section class="view" id="view-notebook">
-        <div class="page-head">
-          <div>
+        <header class="pg-head">
+          <button class="pg-back" data-view="me" title="返回"><svg><use href="#i-left"/></svg></button>
+          <div class="pg-title">
             <h1>生词本</h1>
-            <p class="page-sub">单词与句子统一收藏。点击卡片即可回听原句、跳回练习。</p>
+            <p>单词与句子统一收藏，点卡片回听原句</p>
           </div>
-          <div class="page-head-actions">
+          <div class="pg-actions">
             <div class="seg" id="notebookFilter">
               <button class="seg-item is-on" data-kind="all">全部</button>
               <button class="seg-item" data-kind="word">单词</button>
@@ -307,35 +320,60 @@
             </div>
             <button class="btn btn-ghost" id="btnExportNotebook"><svg><use href="#i-download"/></svg>导出</button>
           </div>
-        </div>
+        </header>
+        <div class="pg-summary" id="nbStats"></div>
         <div class="notebook-grid" id="notebookGrid"></div>
       </section>
 
       <section class="view" id="view-stats">
-        <div class="page-head">
-          <div>
+        <header class="pg-head">
+          <button class="pg-back" data-view="me" title="返回"><svg><use href="#i-left"/></svg></button>
+          <div class="pg-title">
             <h1>统计中心</h1>
-            <p class="page-sub">所有数据保存在这台设备的浏览器里，随时可导出备份。</p>
+            <p>数据保存在本机浏览器，随时可导出备份</p>
+          </div>
+        </header>
+
+        <div class="st-hero">
+          <div class="st-hero-main">
+            <span>累计练习</span>
+            <div class="st-hero-num"><b id="stAttempts">0</b><em>句</em></div>
+            <small id="stHeroHint">今天还没开始练习</small>
+          </div>
+          <div class="st-hero-mini">
+            <div><b id="stStreak">0</b><span>天连续</span></div>
+            <div><b id="stAccuracy">0</b><span>% 正确率</span></div>
+            <div><b id="stDone">0</b><span>句已练</span></div>
           </div>
         </div>
+
         <div class="stat-cards" id="statCards"></div>
         <div class="panel">
           <div class="panel-head"><h3>近 14 天练习量</h3><span class="panel-sub">单位：句</span></div>
           <div class="bar-chart" id="barChart"></div>
         </div>
         <div class="panel">
-          <div class="panel-head"><h3>各模式掌握度</h3></div>
+          <div class="panel-head"><h3>各模式掌握度</h3><span class="panel-sub">按练习次数统计</span></div>
           <div class="mode-bars" id="modeBars"></div>
         </div>
       </section>
 
       <section class="view" id="view-import">
-        <div class="page-head">
-          <div>
+        <header class="pg-head">
+          <button class="pg-back" data-view="me" title="返回"><svg><use href="#i-left"/></svg></button>
+          <div class="pg-title">
             <h1>导入课程</h1>
-            <p class="page-sub">CSV / JSON / 纯文本 / 整本书 txt 都能导入，语法词块可自动推断，也可手工标注。</p>
+            <p>CSV / JSON / 纯文本 / 整本书 txt 都能导入</p>
           </div>
-          <button class="btn btn-ghost" id="btnDownloadTemplate"><svg><use href="#i-download"/></svg>下载模板</button>
+          <div class="pg-actions">
+            <button class="btn btn-ghost" id="btnDownloadTemplate"><svg><use href="#i-download"/></svg>下载模板</button>
+          </div>
+        </header>
+
+        <div class="imp-steps">
+          <span class="is-on"><i>1</i>选择内容</span><em></em>
+          <span><i>2</i>解析预览</span><em></em>
+          <span><i>3</i>确认导入</span>
         </div>
 
         <div class="import-grid">
@@ -699,20 +737,20 @@ My name is Li Ming. | 我叫李明。"></textarea>
 
 <div class="toast" id="toast"></div>
 
-<script defer src="js/data.js?v=20261210j"></script>
-<script defer src="js/scenery.js?v=20261210j"></script>
-<script defer src="js/dict.js?v=20261210j"></script>
-<script defer src="js/phonetics.js?v=20261210j"></script>
-<script defer src="js/store.js?v=20261210j"></script>
-<script defer src="js/sfx.js?v=20261210j"></script>
-<script defer src="js/webtts.js?v=20261210j"></script>
-<script defer src="js/speech.js?v=20261210j"></script>
-<script defer src="js/grammar.js?v=20261210j"></script>
-<script defer src="js/practice.js?v=20261210j"></script>
-<script defer src="js/vkbd.js?v=20261210j"></script>
-<script defer src="js/settings.js?v=20261210j"></script>
-<script defer src="js/importer.js?v=20261210j"></script>
-<script defer src="js/ui.js?v=20261210j"></script>
-<script defer src="js/app.js?v=20261210j"></script>
+<script defer src="js/data.js?v=20261210k"></script>
+<script defer src="js/scenery.js?v=20261210k"></script>
+<script defer src="js/dict.js?v=20261210k"></script>
+<script defer src="js/phonetics.js?v=20261210k"></script>
+<script defer src="js/store.js?v=20261210k"></script>
+<script defer src="js/sfx.js?v=20261210k"></script>
+<script defer src="js/webtts.js?v=20261210k"></script>
+<script defer src="js/speech.js?v=20261210k"></script>
+<script defer src="js/grammar.js?v=20261210k"></script>
+<script defer src="js/practice.js?v=20261210k"></script>
+<script defer src="js/vkbd.js?v=20261210k"></script>
+<script defer src="js/settings.js?v=20261210k"></script>
+<script defer src="js/importer.js?v=20261210k"></script>
+<script defer src="js/ui.js?v=20261210k"></script>
+<script defer src="js/app.js?v=20261210k"></script>
 </body>
 </html>

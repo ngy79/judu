@@ -224,6 +224,15 @@
     var courses = window.Store.courses();
     var total = 0;
 
+    var statBox = $("libStats");
+    if (statBox) {
+      var t = window.Store.totals();
+      statBox.innerHTML =
+        '<div class="pg-sum-item"><b>' + t.totalSentences + '</b><span>全部句子</span></div>' +
+        '<div class="pg-sum-item"><b>' + t.sentencesDone + '<small>/' + t.totalSentences + '</small></b><span>已练句子</span></div>' +
+        '<div class="pg-sum-item"><b>' + courses.length + '</b><span>课程数</span></div>';
+    }
+
     courses.forEach(function (c) {
       var rows = (c.sentences || []).map(function (s, i) { return { s: s, i: i }; })
         .filter(function (o) {
@@ -236,6 +245,8 @@
       var prog = window.Store.progressOf(c.id);
       var doneSet = {};
       (prog.done || []).forEach(function (i) { doneSet[i] = 1; });
+      var cTotal = (c.sentences || []).length;
+      var cPct = cTotal ? Math.round((prog.done || []).length / cTotal * 100) : 0;
 
       var g = document.createElement("div");
       g.className = "lib-group";
@@ -243,7 +254,10 @@
       var head = document.createElement("div");
       head.className = "lib-head";
       head.innerHTML = '<span class="lib-dot" data-pal="' + esc(c.palette || "mint") + '"></span>' +
-        "<b>" + esc(c.title) + "</b><small>" + rows.length + " 句</small>";
+        '<div class="lib-cat"><b>' + esc(c.title) + '</b>' +
+        '<small>已练 ' + (prog.done || []).length + ' / ' + cTotal + ' 句</small></div>' +
+        '<div class="lib-prog"><i style="width:' + cPct + '%"></i></div>' +
+        '<span class="lib-count">' + rows.length + ' 句</span>';
       g.appendChild(head);
 
       /* 长课程先折起来，手机上不至于一屏滚不完；搜索时全部展开 */
@@ -782,8 +796,28 @@
     if (!grid) return;
     grid.innerHTML = "";
 
+    /* 顶部概览：按当前口音统计各组数量 */
+    var allItems = window.Phonetics.items;
+    function phCountOf(g) {
+      return allItems.filter(function (x) { return g === "all" || x.g === g; }).length;
+    }
+    if ($("phTotal")) $("phTotal").textContent = allItems.length;
+    if ($("phHeroSub")) {
+      $("phHeroSub").textContent = (phAccent === "uk" ? "英式 DJ" : "美式 K.K.") +
+        " · 单元音 " + phCountOf("vowel") + " · 双元音 " + phCountOf("diph") +
+        " · 辅音 " + phCountOf("cons");
+    }
+    qa("#phFilter .seg-item").forEach(function (b) {
+      var em = b.querySelector("em");
+      if (em) em.textContent = phCountOf(b.dataset.g);
+    });
+
     var items = visiblePhonemes();
     var courseId = window.Phonetics.courseId(phAccent);
+    if ($("phCount")) {
+      var gName = { all: "全部音标", vowel: "单元音", diph: "双元音", cons: "辅音" }[phFilter] || "";
+      $("phCount").textContent = gName + " · " + items.length + " 个";
+    }
 
     items.forEach(function (it) {
       var idx = window.Phonetics.indexOf(it);
@@ -848,7 +882,18 @@
   function renderNotebook() {
     var host = $("notebookGrid");
     host.innerHTML = "";
-    var list = window.Store.state.notebook.filter(function (n) {
+
+    var allNb = window.Store.state.notebook;
+    var wordN = allNb.filter(function (n) { return n.kind === "word"; }).length;
+    var statBox = $("nbStats");
+    if (statBox) {
+      statBox.innerHTML =
+        '<div class="pg-sum-item"><b>' + allNb.length + '</b><span>全部收藏</span></div>' +
+        '<div class="pg-sum-item"><b>' + wordN + '</b><span>单词</span></div>' +
+        '<div class="pg-sum-item"><b>' + (allNb.length - wordN) + '</b><span>句子</span></div>';
+    }
+
+    var list = allNb.filter(function (n) {
       return nbFilter === "all" || n.kind === nbFilter;
     });
 
@@ -859,10 +904,10 @@
 
     list.forEach(function (n) {
       var card = document.createElement("div");
-      card.className = "nb-card";
+      card.className = "nb-card " + (n.kind === "word" ? "is-word" : "is-sentence");
       if (n.kind === "word") {
         card.innerHTML =
-          '<span class="nb-kind">单词</span>' +
+          '<span class="nb-kind nb-kind-word">单词</span>' +
           '<div class="nb-word">' + esc(n.word) + "</div>" +
           '<div class="nb-ipa">' + esc(n.ipa || "") + "</div>" +
           '<div class="nb-mean">' + esc((n.pos ? n.pos + " " : "") + n.zh) + "</div>" +
@@ -871,7 +916,7 @@
           '<button class="nb-del" title="移除"><svg><use href="#i-trash"/></svg></button>';
       } else {
         card.innerHTML =
-          '<span class="nb-kind">句子</span>' +
+          '<span class="nb-kind nb-kind-sentence">句子</span>' +
           '<div class="nb-en">' + esc(n.en) + "</div>" +
           '<div class="nb-zh">' + esc(n.zh || "") + "</div>" +
           (n.src ? '<div class="nb-src">' + esc(n.src) + "</div>" : "") +
@@ -907,19 +952,33 @@
      =========================================================== */
   function renderStats() {
     var t = window.Store.totals();
+
+    /* 顶部大卡 */
+    if ($("stAttempts")) $("stAttempts").textContent = t.attempts;
+    if ($("stStreak")) $("stStreak").textContent = window.Store.streak();
+    if ($("stAccuracy")) $("stAccuracy").textContent = t.accuracy;
+    if ($("stDone")) $("stDone").textContent = t.sentencesDone;
+    if ($("stHeroHint")) {
+      var tc = window.Store.todayCount();
+      $("stHeroHint").textContent = tc
+        ? "今天已练 " + tc + " 句，继续保持"
+        : "今天还没开始练习，来一句吧";
+    }
+
     var cards = [
-      { label: "累计练习", v: t.attempts, unit: "句" },
-      { label: "整句正确率", v: t.accuracy, unit: "%" },
-      { label: "已练句子", v: t.sentencesDone, unit: "/ " + t.totalSentences },
-      { label: "生词收藏", v: t.words, unit: "个" },
-      { label: "句子收藏", v: t.sentencesSaved, unit: "句" }
+      { icon: "i-book", label: "已练句子", v: t.sentencesDone, unit: "/ " + t.totalSentences },
+      { icon: "i-check", label: "整句正确率", v: t.accuracy, unit: "%" },
+      { icon: "i-cards", label: "生词收藏", v: t.words, unit: "个" },
+      { icon: "i-notebook", label: "句子收藏", v: t.sentencesSaved, unit: "句" }
     ];
     var host = $("statCards");
     host.innerHTML = "";
     cards.forEach(function (c) {
       var d = document.createElement("div");
       d.className = "stat-card";
-      d.innerHTML = "<span>" + c.label + "</span><b>" + c.v + "<small>" + c.unit + "</small></b>";
+      d.innerHTML = '<span class="sc-ic"><svg><use href="#' + c.icon + '"/></svg></span>' +
+        '<div class="sc-main"><span>' + c.label + '</span><b>' + c.v +
+        '<small>' + c.unit + '</small></b></div>';
       host.appendChild(d);
     });
 
