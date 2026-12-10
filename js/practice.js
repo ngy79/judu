@@ -640,6 +640,40 @@
     }).filter(function (u) { return u.text; });
   }
 
+  /* 把「单个词」的语块并进相邻语块，中级练到的是真正的词组，
+     而不是又回到一个词一个词 */
+  function mergeShortChunks(list) {
+    var out = [];
+    list.forEach(function (c) {
+      var text = String(c.text || "").trim();
+      if (!text) return;
+      var n = text.split(/\s+/).length;
+      var last = out[out.length - 1];
+
+      /* 句首孤词：先留着，和下一个语块合并（如 I + would like） */
+      if (n < 2 && !last) {
+        out.push({ text: text, zh: c.zh, single: true });
+        return;
+      }
+      if (last && last.single) {
+        last.text += " " + text;
+        last.zh = [last.zh, c.zh].filter(Boolean).join("·");
+        last.single = false;
+        return;
+      }
+      /* 句中的孤词并到前一个语块，最多拼到 4 个词 */
+      if (n < 2 && last && last.text.split(/\s+/).length < 4) {
+        last.text += " " + text;
+        last.zh = [last.zh, c.zh].filter(Boolean).join("·");
+        return;
+      }
+      out.push({ text: text, zh: c.zh });
+    });
+    return out.map(function (o) {
+      return { text: o.text, zh: o.zh };
+    });
+  }
+
   /* ===========================================================
      逐单元题单：初级 词+词组+整句 / 中级 词组+整句 / 高级 整句
      整课拉平成一条序列，分母就是这条序列的长度
@@ -703,7 +737,7 @@
         });
       }
       if (P.level !== "advanced") {
-        chunkUnitsOf(s).forEach(function (c, ci) {
+        mergeShortChunks(chunkUnitsOf(s)).forEach(function (c, ci) {
           out.push({ kind: "phrase", si: si, ci: ci, text: c.text, zh: c.zh });
         });
       }
