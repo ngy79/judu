@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>句读 · 整句听写</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2300A870'/%3E%3Ctext x='16' y='23' font-size='19' font-family='serif' fill='white' text-anchor='middle'%3E%E5%8F%A5%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/base.css?v=20261210j">
+<link rel="stylesheet" href="css/layout.css?v=20261210j">
+<link rel="stylesheet" href="css/practice.css?v=20261210j">
+<script>
+  /* 兜底：脚本异常时也不要一直卡在骨架页 */
+  setTimeout(function () {
+    if (!document.body) return;
+    document.body.classList.add("is-ready");
+    var b = document.getElementById("boot");
+    if (b) b.remove();
+  }, 7000);
+</script>
+</head>
+<body>
+
+<div class="boot" id="boot">
+  <span class="boot-mark">句</span>
+  <i class="boot-bar"><b></b></i>
+  <span class="boot-tip">正在准备课程…</span>
+</div>
+
+<svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 10.8 12 3.6l8.5 7.2V20a1.2 1.2 0 0 1-1.2 1.2h-4.6v-6.1H9.3v6.1H4.7A1.2 1.2 0 0 1 3.5 20z"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.2A2.2 2.2 0 0 1 6.2 3H20v16.4H6.2A2.2 2.2 0 0 0 4 21.6z"/><path d="M4 19.4A2.2 2.2 0 0 1 6.2 17.2H20"/></symbol>
+  <symbol id="i-cart" viewBox="0 0 24 24"><path d="M2.6 4h2.2l2.6 10.6h10.4L20.4 7H6.1"/><circle cx="9.4" cy="19.2" r="1.5"/><circle cx="17.6" cy="19.2" r="1.5"/></symbol>
+  <symbol id="i-article" viewBox="0 0 24 24"><path d="M5.5 3.4h8.4l4.6 4.6v12.6H5.5z"/><path d="M13.9 3.4v4.6h4.6"/><path d="M8.4 12.6h7M8.4 16.2h5"/></symbol>
+  <symbol id="i-cards" viewBox="0 0 24 24"><rect x="3.2" y="6.4" width="13" height="14.4" rx="2"/><path d="M7.4 3.4h10.4a3 3 0 0 1 3 3v11.4"/></symbol>
+  <symbol id="i-tools" viewBox="0 0 24 24"><path d="M14.8 6.2a3.9 3.9 0 0 0 5.2 5.2L10.4 21a2.6 2.6 0 0 1-3.7-3.7z"/><path d="M4.2 4.2l4 4"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3.6 20.4h16.8"/><path d="M6.8 20.4V12M12 20.4V5.6M17.2 20.4v-5.6"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.6v2.6M12 18.8v2.6M2.6 12h2.6M18.8 12h2.6M5.3 5.3l1.9 1.9M16.8 16.8l1.9 1.9M18.7 5.3l-1.9 1.9M7.2 16.8l-1.9 1.9"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5.2v13.6M5.2 12h13.6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.8"/><path d="M16.2 16.2 20.8 20.8"/></symbol>
+  <symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"/><path d="M9.4 9.6h5.2M9.4 14.4h5.2M12 7.4v9.2"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18.2 16.4H5.8l1.4-2.2V10a4.8 4.8 0 0 1 9.6 0v4.2z"/><path d="M10.2 19.4a1.9 1.9 0 0 0 3.6 0"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.2" r="4"/><path d="M4.4 20.8c0-4.2 3.4-6.4 7.6-6.4s7.6 2.2 7.6 6.4"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3.4" y="3.4" width="7" height="7" rx="1.6"/><rect x="13.6" y="3.4" width="7" height="7" rx="1.6"/><rect x="3.4" y="13.6" width="7" height="7" rx="1.6"/><rect x="13.6" y="13.6" width="7" height="7" rx="1.6"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="M14.8 5.4 8.2 12l6.6 6.6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M9.2 5.4 15.8 12l-6.6 6.6"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8.4 5.2 18.6 12 8.4 18.8z"/></symbol>
+  <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9.4h3.4L12 5.2v13.6L7.4 14.6H4z"/><path d="M15.6 9.2a4 4 0 0 1 0 5.6"/><path d="M18.2 6.6a7.6 7.6 0 0 1 0 10.8"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.4 12S6 5.4 12 5.4 21.6 12 21.6 12 18 18.6 12 18.6 2.4 12 2.4 12z"/><circle cx="12" cy="12" r="2.8"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M4.6 12.4 9.4 17.2 19.6 6.6"/></symbol>
+  <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9.2 18.2h5.6M10.2 21h3.6"/><path d="M12 3.2a6 6 0 0 0-3.4 11v2.2h6.8V14.2A6 6 0 0 0 12 3.2z"/></symbol>
+  <symbol id="i-notebook" viewBox="0 0 24 24"><path d="M6.4 3.4h11.2v17.2H6.4z"/><path d="M9.4 7.6h5.2M9.4 11.6h5.2M9.4 15.6h3"/><path d="M3.6 6.4h2.8M3.6 12h2.8M3.6 17.6h2.8"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16.4V4.2"/><path d="M7.4 8.8 12 4.2l4.6 4.6"/><path d="M4.4 20.2h15.2"/></symbol>
+  <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2.4" y="6.2" width="19.2" height="11.6" rx="2.4"/><path d="M6.4 10h.1M9.8 10h.1M13.2 10h.1M16.6 10h.1M6.4 13.2h.1M9.8 13.2h.1M13.2 13.2h.1M16.6 13.2h.1M8 15.8h8"/></symbol>
+  <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3.2 13.9 9l5.9 1.9-5.9 1.9L12 18.8l-1.9-6-5.9-1.9L10.1 9z"/><path d="M18.8 16.4l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6.2 6.2 17.8 17.8M17.8 6.2 6.2 17.8"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9.4 12 15.4 18 9.4"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20.2 12a8.2 8.2 0 1 1-2.6-6"/><path d="M20.4 3.6v5h-5"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M8.4 6.4h11.2M8.4 12h11.2M8.4 17.6h11.2"/><path d="M4.6 6.4h.1M4.6 12h.1M4.6 17.6h.1"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.6 6.6h14.8"/><path d="M9.2 6.6V4.4h5.6v2.2"/><path d="M6.6 6.6 7.6 20h8.8l1-13.4"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.4" y="4.6" width="17.2" height="14.8" rx="2"/><circle cx="8.6" cy="9.6" r="1.6"/><path d="M4.6 17.2 9.6 12l3.4 3.4 2.6-2.6 4.2 4.4"/></symbol>
+  <symbol id="i-ipa" viewBox="0 0 24 24"><path d="M2.8 19.4 8.1 4.6h2.2l5.3 14.8"/><path d="M4.9 14.4h8.6"/><path d="M19 9.6a5.4 5.4 0 0 1 0 6.8"/><path d="M21.6 7.2a9 9 0 0 1 0 11.6"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3.8v12.4"/><path d="M7.4 11.6 12 16.2l4.6-4.6"/><path d="M4.4 20.2h15.2"/></symbol>
+</svg>
+
+<div class="nav-scrim" id="navScrim"></div>
+
+<div class="app" id="app">
+
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">句</div>
+      <div class="brand-text">
+        <strong>句读</strong>
+        <span>听一句 · 写一句</span>
+      </div>
+    </div>
+
+    <nav class="nav" id="nav">
+      <div class="nav-group">
+        <div class="nav-label">学习</div>
+        <button class="nav-item is-active" data-nav="start" data-view="home" data-focus="top"><svg><use href="#i-home"/></svg><span>开始</span></button>
+        <button class="nav-item" data-nav="sentences" data-view="sentences"><svg><use href="#i-book"/></svg><span>句子库</span><em class="nav-badge" id="navSentences">28</em></button>
+        <button class="nav-item" data-nav="shop" data-view="courses"><svg><use href="#i-cart"/></svg><span>课程商城</span></button>
+        <button class="nav-item" data-nav="article" data-view="courses" data-focus="article"><svg><use href="#i-article"/></svg><span>文章跟打</span></button>
+        <button class="nav-item" data-nav="phonetics" data-view="phonetics"><svg><use href="#i-ipa"/></svg><span>音标专题</span></button>
+        <button class="nav-item" data-nav="notebook" data-view="notebook"><svg><use href="#i-cards"/></svg><span>生词本</span><em class="nav-badge nav-badge-soft" id="navCount">0</em></button>
+      </div>
+      <div class="nav-group">
+        <div class="nav-label">工具</div>
+        <button class="nav-item" data-nav="import" data-view="import"><svg><use href="#i-upload"/></svg><span>导入课程</span></button>
+        <button class="nav-item" data-nav="stats" data-view="stats"><svg><use href="#i-chart"/></svg><span>统计中心</span></button>
+        <button class="nav-item" data-nav="settings" data-open="settings"><svg><use href="#i-settings"/></svg><span>设置中心</span></button>
+      </div>
+    </nav>
+
+    <div class="sidebar-foot">
+      <div class="streak-card">
+        <div class="streak-top"><span class="streak-flame">🔥</span><strong id="streakDays">3</strong><span>天连续</span></div>
+        <div class="streak-bar"><i style="width:62%"></i></div>
+        <p>今日已练 <b id="todayCount">12</b> 句</p>
+      </div>
+      <button class="user-row" data-open="settings">
+        <span class="avatar">A</span>
+        <span class="user-meta"><strong>学习者</strong><small>本地账户</small></span>
+        <svg class="user-cog"><use href="#i-settings"/></svg>
+      </button>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <button class="icon-btn nav-toggle" id="navToggle" title="菜单"><svg><use href="#i-list"/></svg></button>
+      <div class="topbar-left">
+        <div class="search">
+          <svg><use href="#i-search"/></svg>
+          <input id="globalSearch" type="text" placeholder="搜索句子、单词或课程…" autocomplete="off">
+          <kbd>Ctrl K</kbd>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <div class="coin-pill"><svg><use href="#i-coin"/></svg><b id="coinNum">200</b></div>
+        <button class="icon-btn hide-sm" title="消息"><svg><use href="#i-bell"/></svg><i class="dot"></i></button>
+        <button class="icon-btn" title="生词本" data-view="notebook"><svg><use href="#i-notebook"/></svg></button>
+        <button class="icon-btn hide-sm" title="设置" data-open="settings"><svg><use href="#i-settings"/></svg></button>
+        <span class="avatar avatar-sm">A</span>
+      </div>
+    </header>
+
+    <div class="views">
+
+      <section class="view is-active" id="view-home">
+        <div class="hm-hero">
+          <div class="hm-greet">
+            <span class="hm-avatar">句</span>
+            <div class="hm-hello">
+              <h1 id="hmGreet">晚上好，学习者</h1>
+              <p id="hmStreak">已连续学习 3 天 · 保持佳</p>
+            </div>
+            <div class="hm-ring">
+              <svg viewBox="0 0 44 44" aria-hidden="true">
+                <circle cx="22" cy="22" r="18" class="hr-bg"></circle>
+                <circle cx="22" cy="22" r="18" class="hr-arc" id="hmRingArc"></circle>
+              </svg>
+              <b id="hmRingPct">0%</b>
+            </div>
+          </div>
+
+          <div class="hm-stats">
+            <div class="hm-stat"><b id="hmToday">0</b><span>今日已练句子</span></div>
+            <div class="hm-stat"><b id="hmNewWords">0</b><span>今日新词</span></div>
+            <button class="hm-resume" id="btnContinue">继续练习<svg><use href="#i-right"/></svg></button>
+          </div>
+
+          <div class="hm-heat">
+            <div class="hm-heat-head"><h3>学习热力图</h3><span>近 14 天</span></div>
+            <div class="hm-heat-grid" id="hmHeat"></div>
+          </div>
+        </div>
+
+        <div class="hm-sec-head">
+          <h2>继续学习</h2>
+          <button class="link-btn" data-view="courses">全部课程 <svg><use href="#i-right"/></svg></button>
+        </div>
+        <div class="hm-continue" id="hmContinueCard" role="button" tabindex="0">
+          <div class="hmc-cover" id="hmcCover">01</div>
+          <div class="hmc-body">
+            <strong id="hmcTitle">加载中…</strong>
+            <span id="hmcMeta"></span>
+            <i class="hmc-bar"><b id="hmcBar"></b></i>
+          </div>
+          <button class="hmc-play" id="btnHeroPlay" title="试听这句"><svg><use href="#i-volume"/></svg></button>
+        </div>
+
+        <div class="hm-sec-head">
+          <h2>为你推荐</h2>
+          <button class="link-btn" id="hmSwap">换一批 <svg><use href="#i-refresh"/></svg></button>
+        </div>
+        <div class="hm-recos" id="hmRecos"></div>
+
+        <div class="hm-sec-head">
+          <h2>最近练习</h2>
+          <button class="link-btn" data-view="stats">查看全部 <svg><use href="#i-right"/></svg></button>
+        </div>
+        <div class="recent-list" id="recentList"></div>
+      </section>
+
+      <section class="view" id="view-courses">
+        <div class="page-head">
+          <div>
+            <h1>课程</h1>
+            <p class="page-sub">课文、词表、整篇文章都能练。选一门课，从第一句开始。</p>
+          </div>
+          <button class="btn btn-ghost" data-view="import"><svg><use href="#i-upload"/></svg>导入课程</button>
+        </div>
+        <div class="section-head" id="courses">
+          <h2>全部课程</h2>
+          <div class="seg seg-cat" id="courseFilter"></div>
+        </div>
+        <div class="course-groups" id="courseGrid"></div>
+      </section>
+
+      <section class="view" id="view-words">
+        <div class="page-head">
+          <div>
+            <h1>单词</h1>
+            <p class="page-sub">课程里出现过的词都收在这里。点开看音标、释义和例句，直接开练。</p>
+          </div>
+        </div>
+
+        <div class="wd-summary">
+          <div class="wds-main">
+            <span class="wds-label">我的词库</span>
+            <div class="wds-num"><b id="wdTotal">0</b><span>词</span></div>
+            <p id="wdSub">已收藏 0 · 待复习 0</p>
+          </div>
+          <button class="wds-book" data-view="notebook">生词本<svg><use href="#i-right"/></svg></button>
+        </div>
+
+        <div class="wd-search">
+          <svg><use href="#i-search"/></svg>
+          <input id="wordSearch" type="text" placeholder="搜单词、音标或中文…" autocomplete="off">
+        </div>
+        <div class="wd-list" id="wordList"></div>
+      </section>
+
+      <section class="view" id="view-me">
+        <div class="me-card">
+          <span class="me-avatar">学</span>
+          <div class="me-info">
+            <h1>学习者</h1>
+            <p id="meSub">本地账户 · 已坚持 3 天</p>
+          </div>
+        </div>
+        <div class="me-stats">
+          <div><b id="meSentences">0</b><span>已练句子</span></div>
+          <div><b id="meAcc">—</b><span>正确率</span></div>
+          <div><b id="meWords">0</b><span>生词</span></div>
+        </div>
+        <div class="me-menu">
+          <button class="me-row" data-view="notebook"><svg><use href="#i-cards"/></svg><span>生词本</span><em id="meNbCount">0</em><svg class="me-arrow"><use href="#i-right"/></svg></button>
+          <button class="me-row" data-view="stats"><svg><use href="#i-chart"/></svg><span>统计中心</span><svg class="me-arrow"><use href="#i-right"/></svg></button>
+          <button class="me-row" data-view="sentences"><svg><use href="#i-book"/></svg><span>句子库</span><svg class="me-arrow"><use href="#i-right"/></svg></button>
+          <button class="me-row" data-view="phonetics"><svg><use href="#i-ipa"/></svg><span>音标专题</span><svg class="me-arrow"><use href="#i-right"/></svg></button>
+          <button class="me-row" data-view="import"><svg><use href="#i-upload"/></svg><span>导入课程</span><svg class="me-arrow"><use href="#i-right"/></svg></button>
+          <button class="me-row" data-open="settings"><svg><use href="#i-settings"/></svg><span>设置中心</span><svg class="me-arrow"><use href="#i-right"/></svg></button>
+        </div>
+        <p class="me-foot">句读 · 听一句，写一句</p>
+      </section>
+
+      <section class="view" id="view-sentences">
+        <div class="page-head">
+          <div>
+            <h1>句子库</h1>
+            <p class="page-sub">所有课程的每一句都在这里。搜英文、搜中文，或者直接点一句就开练。</p>
+          </div>
+          <div class="page-head-actions">
+            <div class="lib-search">
+              <svg><use href="#i-search"/></svg>
+              <input id="libSearch" type="text" placeholder="搜句子…" autocomplete="off">
+            </div>
+          </div>
+        </div>
+        <div class="lib-list" id="libList"></div>
+      </section>
+
+      <section class="view" id="view-phonetics">
+        <div class="page-head">
+          <div>
+            <h1>音标专题</h1>
+            <p class="page-sub">44 个音标逐个拆解：口型要点 + 例词（标出是哪些字母发的这个音）+ 一句满是这个音的例句，点一下就能听，也能直接进听写。</p>
+          </div>
+          <div class="page-head-actions">
+            <div class="seg" id="phAccent">
+              <button class="seg-item is-on" data-accent="us">美式 K.K.</button>
+              <button class="seg-item" data-accent="uk">英式 DJ</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="ph-bar">
+          <div class="seg" id="phFilter">
+            <button class="seg-item is-on" data-g="all">全部</button>
+            <button class="seg-item" data-g="vowel">单元音</button>
+            <button class="seg-item" data-g="diph">双元音</button>
+            <button class="seg-item" data-g="cons">辅音</button>
+          </div>
+          <div class="ph-actions">
+            <button class="btn btn-ghost" id="phPlayAll"><svg><use href="#i-volume"/></svg>连听这一组</button>
+            <button class="btn btn-primary" id="phPractice"><svg><use href="#i-play"/></svg>整组听写</button>
+          </div>
+        </div>
+
+        <div class="ph-grid" id="phGrid"></div>
+      </section>
+
+      <section class="view" id="view-notebook">
+        <div class="page-head">
+          <div>
+            <h1>生词本</h1>
+            <p class="page-sub">单词与句子统一收藏。点击卡片即可回听原句、跳回练习。</p>
+          </div>
+          <div class="page-head-actions">
+            <div class="seg" id="notebookFilter">
+              <button class="seg-item is-on" data-kind="all">全部</button>
+              <button class="seg-item" data-kind="word">单词</button>
+              <button class="seg-item" data-kind="sentence">句子</button>
+            </div>
+            <button class="btn btn-ghost" id="btnExportNotebook"><svg><use href="#i-download"/></svg>导出</button>
+          </div>
+        </div>
+        <div class="notebook-grid" id="notebookGrid"></div>
+      </section>
+
+      <section class="view" id="view-stats">
+        <div class="page-head">
+          <div>
+            <h1>统计中心</h1>
+            <p class="page-sub">所有数据保存在这台设备的浏览器里，随时可导出备份。</p>
+          </div>
+        </div>
+        <div class="stat-cards" id="statCards"></div>
+        <div class="panel">
+          <div class="panel-head"><h3>近 14 天练习量</h3><span class="panel-sub">单位：句</span></div>
+          <div class="bar-chart" id="barChart"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h3>各模式掌握度</h3></div>
+          <div class="mode-bars" id="modeBars"></div>
+        </div>
+      </section>
+
+      <section class="view" id="view-import">
+        <div class="page-head">
+          <div>
+            <h1>导入课程</h1>
+            <p class="page-sub">CSV / JSON / 纯文本 / 整本书 txt 都能导入，语法词块可自动推断，也可手工标注。</p>
+          </div>
+          <button class="btn btn-ghost" id="btnDownloadTemplate"><svg><use href="#i-download"/></svg>下载模板</button>
+        </div>
+
+        <div class="import-grid">
+          <div class="panel drop-zone" id="dropZone">
+            <svg class="dz-icon"><use href="#i-upload"/></svg>
+            <h3>把文件拖到这里</h3>
+            <p>支持 .csv / .json / .txt / .md，单文件建议小于 2MB</p>
+            <label class="btn btn-primary">
+              <input type="file" id="fileInput" accept=".csv,.json,.txt,.md,text/plain" hidden>
+              选择文件
+            </label>
+            <div class="dz-hint">整本 txt 会按标点自动切句，并生成中文释义与语法词块</div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head"><h3>粘贴文本</h3></div>
+            <textarea id="pasteArea" class="paste-area" placeholder="一行一句，中英用竖线分隔，例如：
+I would like to be a teacher when I grow up. | 我长大后想成为一名老师。
+My name is Li Ming. | 我叫李明。"></textarea>
+            <div class="import-row">
+              <label class="field">
+                <span>课程名</span>
+                <input id="importCourseName" type="text" placeholder="例如：新概念第一册">
+              </label>
+              <label class="field">
+                <span>难度</span>
+                <select id="importLevel">
+                  <option value="beginner">初级 · 单词词组与句子</option>
+                  <option value="intermediate">中级 · 词组与句子</option>
+                  <option value="advanced">高级 · 仅整句</option>
+                </select>
+              </label>
+            </div>
+            <button class="btn btn-primary btn-block" id="btnImportPaste"><svg><use href="#i-sparkle"/></svg>解析并导入</button>
+          </div>
+        </div>
+
+        <div class="panel" id="importPreviewPanel" hidden>
+          <div class="panel-head"><h3>解析预览</h3><span class="panel-sub" id="importPreviewMeta"></span></div>
+          <div class="import-preview" id="importPreview"></div>
+          <div class="import-foot">
+            <button class="btn btn-ghost" id="btnCancelImport">取消</button>
+            <button class="btn btn-primary" id="btnConfirmImport">确认导入</button>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </div>
+</div>
+
+<nav class="tabbar" id="tabbar">
+  <button class="tab is-on" data-view="home" data-tab="home"><svg><use href="#i-home"/></svg><span>首页</span></button>
+  <button class="tab" data-view="courses" data-tab="courses"><svg><use href="#i-book"/></svg><span>课程</span></button>
+  <button class="tab" data-view="words" data-tab="words"><svg><use href="#i-cards"/></svg><span>单词</span></button>
+  <button class="tab" data-view="me" data-tab="me"><svg><use href="#i-user"/></svg><span>我的</span></button>
+</nav>
+
+<section class="practice" id="practice" hidden>
+  <header class="p-top">
+    <div class="p-row">
+      <button class="p-back" id="pBack" title="返回"><svg><use href="#i-left"/></svg></button>
+      <div class="p-title" id="pTitle">
+        <span id="pLesson">1. 个人情况</span>
+        <svg class="p-caret"><use href="#i-down"/></svg>
+      </div>
+      <div class="p-actions">
+        <button class="p-ic" title="课程目录" id="pList"><svg><use href="#i-list"/></svg></button>
+        <button class="p-ic" title="练习设置" id="pSettingsBtn" data-open="settings"><svg><use href="#i-settings"/></svg></button>
+        <button class="p-ic" title="更多" id="pMenuBtn"><svg><use href="#i-grid"/></svg></button>
+      </div>
+    </div>
+    <div class="p-sub">
+      <span id="pSub">整句听写 · 初级 · 单词 · 1/160</span>
+      <span class="p-timer" id="pTimer" hidden>00:00</span>
+      <span class="p-index" id="pIndex" hidden></span>
+    </div>
+    <div class="p-bar"><i id="pProgressBar"></i></div>
+  </header>
+
+  <div class="p-scene" id="pScene" aria-hidden="true"></div>
+
+  <div class="p-stage" id="pStage">
+
+    <div class="p-image" id="pImage" hidden>
+      <img id="pImageEl" alt="句子配图">
+      <button class="p-image-edit" id="pImageEdit" title="更换配图"><svg><use href="#i-image"/></svg></button>
+    </div>
+
+    <div class="mode-tag" id="modeTag">整句听写 · 高级</div>
+
+    <div class="p-zh" id="pZh">我长大后想成为一名老师。</div>
+
+    <div class="grammar-strip" id="grammarStrip" hidden>
+      <div class="gs-inner" id="gsInner"></div>
+    </div>
+
+    <div class="stage-body">
+
+      <!-- 逐单元题单：一次只出一个词 / 一个词组 / 一个整句 -->
+      <div class="stage-pane unit-pane" id="pane-unit" hidden>
+        <div class="unit-hint" id="unitHint">我</div>
+        <div class="unit-card" id="unitCard">
+          <div class="unit-text" id="unitText"></div>
+        </div>
+      </div>
+
+      <div class="unit-done" id="unitDone" hidden>
+        <div class="ud-pill">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+          <span id="udPillText">一遍过</span>
+        </div>
+        <div class="ud-word" id="udWord">am</div>
+        <div class="ud-zh" id="udZh">是</div>
+        <div class="ud-actions">
+          <button class="ud-btn" onclick="window.Practice.retry()">再练</button>
+          <button class="ud-btn" onclick="window.Practice.replay()">发音</button>
+        </div>
+        <button class="ud-next" onclick="window.Practice.next()">
+          下一题
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12h13M13 6.5l5.5 5.5L13 17.5"/></svg>
+        </button>
+      </div>
+
+      <div class="stage-pane" id="pane-dictation" hidden>
+        <div class="slots" id="slots"></div>
+        <div class="slots-hint" id="slotsHint">按 <kbd>空格</kbd> 确认单词 · <kbd>Enter</kbd> 提交整句</div>
+      </div>
+
+      <div class="stage-pane" id="pane-chunks" hidden>
+        <div class="answer-line" id="chunkAnswer"><span class="al-placeholder">点击下方词块，按顺序拼成句子</span></div>
+        <div class="wordbank" id="wordbank"></div>
+      </div>
+
+      <div class="stage-pane" id="pane-blank" hidden>
+        <div class="blank-line" id="blankLine"></div>
+      </div>
+
+      <div class="stage-pane" id="pane-read" hidden>
+        <div class="read-source" id="readSource"></div>
+        <textarea class="read-input" id="readInput" spellcheck="false" placeholder="在这里照着敲一遍…"></textarea>
+      </div>
+
+      <div class="stage-pane" id="pane-typing" hidden>
+        <div class="typing-word" id="typingWord"></div>
+        <div class="typing-input-wrap">
+          <input class="typing-input" id="typingInput" spellcheck="false" autocomplete="off" placeholder="输入这个单词…">
+        </div>
+        <div class="typing-dots" id="typingDots"></div>
+      </div>
+
+      <div class="feedback" id="feedback" hidden></div>
+
+      <div class="answer-reveal" id="answerReveal" hidden>
+        <span class="ar-label">答案</span>
+        <p class="ar-en" id="arEn"></p>
+        <p class="ar-zh" id="arZh"></p>
+      </div>
+
+      <!-- 答题结果面板 -->
+      <div class="result-panel" id="resultPanel" hidden>
+        <div class="res-head">
+          <span class="res-title">答题结果</span>
+          <div class="res-stats" id="resStats"></div>
+        </div>
+        <div class="res-grammar" id="resGrammar" hidden>
+          <div class="res-subtitle">语法拆解</div>
+          <div id="resGrammarInner"></div>
+        </div>
+        <div class="res-actions">
+          <button class="res-btn" id="resFavBtn" onclick="window.Practice.toggleFav()">
+            <svg><use href="#i-bookmark"/></svg>收藏
+          </button>
+          <button class="res-btn res-btn-primary" onclick="window.Practice.next()">
+            下一句
+            <svg><use href="#i-right"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <button class="p-image-hint" id="pImageHint" hidden>
+      <svg><use href="#i-image"/></svg>给这句配张图，记得更牢
+    </button>
+  </div>
+
+  <input id="hiddenTyper" class="hidden-typer" type="text" autocomplete="off"
+         autocorrect="off" autocapitalize="off" spellcheck="false"
+         inputmode="text" enterkeyhint="done" aria-hidden="true" tabindex="-1">
+
+  <footer class="p-dock">
+    <button class="dock-item" id="btnPrev">
+      <i class="di-b"><svg><use href="#i-left"/></svg></i><span>上一题</span>
+    </button>
+    <button class="dock-item" id="btnStagePlay">
+      <i class="di-b"><svg><use href="#i-volume"/></svg></i><span>逐词朗读</span>
+    </button>
+    <button class="dock-item" id="btnWordLook">
+      <i class="di-b"><svg><use href="#i-notebook"/></svg></i><span>生词</span>
+    </button>
+    <button class="dock-item is-on" id="btnReplay">
+      <i class="di-b"><svg><use href="#i-play"/></svg></i><span>播放</span>
+    </button>
+    <button class="dock-item" id="btnReveal">
+      <i class="di-b"><svg><use href="#i-eye"/></svg></i><span>答案</span>
+    </button>
+    <button class="dock-next" id="btnNext">
+      <svg><use href="#i-right"/></svg><span>下一题</span>
+    </button>
+  </footer>
+</section>
+
+<div class="mask" id="maskCourse" hidden>
+  <div class="modal modal-course">
+    <div class="mc-cover" id="mcCover"></div>
+    <div class="modal-head mc-head">
+      <div class="mc-title">
+        <h2 id="mcTitle">课程</h2>
+        <p id="mcSub">副标题</p>
+      </div>
+      <button class="icon-btn" data-close="maskCourse"><svg><use href="#i-close"/></svg></button>
+    </div>
+    <div class="mc-body">
+      <div class="mc-meta" id="mcMeta"></div>
+      <div class="mc-intro">
+        <h3><svg><use href="#i-bulb"/></svg>课程简介</h3>
+        <p id="mcIntro"></p>
+      </div>
+      <div class="mc-outline">
+        <h3><svg><use href="#i-list"/></svg>大纲</h3>
+        <div class="mc-outline-list" id="mcOutline"></div>
+      </div>
+    </div>
+    <div class="modal-foot mc-foot">
+      <button class="btn btn-ghost" id="mcRestart">从头开始</button>
+      <button class="btn btn-primary btn-lg" id="mcGo"><svg><use href="#i-play"/></svg>开始练习</button>
+    </div>
+  </div>
+</div>
+
+<div class="mask mask-sheet" id="maskMode" hidden>
+  <div class="sheet sheet-mode">
+    <div class="handle"></div>
+    <div class="sh-t">选择练习模式</div>
+    <div class="mtiles" id="modeList"></div>
+    <div class="mprev" id="mdPreview"></div>
+    <p class="mdesc" id="mdDesc"></p>
+    <div class="mlvls" id="mdLevels">
+      <button class="lvl" data-lv="beginner"><b>初级</b><span>单词·词组·句子</span></button>
+      <button class="lvl" data-lv="intermediate"><b>中级</b><span>词组·句子</span></button>
+      <button class="lvl is-on" data-lv="advanced"><b>高级</b><span>仅句子</span></button>
+    </div>
+    <p class="md-level-desc" id="mdLevelDesc">直接听写完整句子，专注语序、语法和地道表达。</p>
+    <button class="sheet-cta" id="btnStartPractice">开始练习</button>
+  </div>
+</div>
+
+<div class="mask mask-sheet" id="maskPracticeMenu" hidden>
+  <div class="sheet sheet-menu">
+    <div class="handle"></div>
+    <div class="sh-t">更多操作</div>
+    <button class="sheet-row" id="btnGrammarToggle">
+      <svg><use href="#i-bulb"/></svg><span>语法提示</span><em>显示 / 隐藏</em>
+    </button>
+    <button class="sheet-row" id="pImageBtn">
+      <svg><use href="#i-image"/></svg><span>给这句配张图</span><em>›</em>
+    </button>
+    <button class="sheet-row" id="btnMaster">
+      <svg><use href="#i-check"/></svg><span>标记为掌握</span><em>+2</em>
+    </button>
+    <button class="sheet-row sheet-row-plain" data-close="maskPracticeMenu">
+      <span>收起</span>
+    </button>
+  </div>
+</div>
+
+<div class="mask mask-sheet" id="maskWordDetail" hidden>
+  <div class="sheet sheet-word">
+    <div class="handle"></div>
+    <div class="wdd">
+      <div class="wdd-top">
+        <div class="wdd-title">
+          <h2 id="wddWord">word</h2>
+          <p class="wdd-ipa" id="wddIpa"></p>
+        </div>
+        <button class="wdd-spk" id="wddSpeak" title="朗读"><svg><use href="#i-volume"/></svg></button>
+      </div>
+      <p class="wdd-mean" id="wddMean"></p>
+      <div class="wdd-sec">
+        <h3>例句</h3>
+        <div id="wddEx"></div>
+      </div>
+      <p class="wdd-src" id="wddSrc"></p>
+      <div class="wdd-actions">
+        <button class="wdd-save" id="wddSave">加入生词本</button>
+        <button class="wdd-practice" id="wddPractice">用这句开练</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="mask" id="maskSettings" hidden>
+  <div class="drawer">
+    <div class="drawer-head">
+      <h2>学习设置</h2>
+      <button class="icon-btn" data-close="maskSettings"><svg><use href="#i-close"/></svg></button>
+    </div>
+    <div class="drawer-body">
+      <nav class="set-nav" id="setNav">
+        <button class="set-nav-item is-on" data-tab="speech"><svg><use href="#i-volume"/></svg>朗读与播放</button>
+        <button class="set-nav-item" data-tab="sfx"><svg><use href="#i-keyboard"/></svg>键盘音效</button>
+        <button class="set-nav-item" data-tab="look"><svg><use href="#i-image"/></svg>外观与背景</button>
+        <button class="set-nav-item" data-tab="ui"><svg><use href="#i-eye"/></svg>界面显示</button>
+        <button class="set-nav-item" data-tab="rules"><svg><use href="#i-check"/></svg>答题规则</button>
+        <button class="set-nav-item" data-tab="keys"><svg><use href="#i-list"/></svg>快捷键</button>
+      </nav>
+      <div class="set-panel" id="setPanel"></div>
+    </div>
+  </div>
+</div>
+
+<div class="mask" id="maskList" hidden>
+  <div class="modal modal-list">
+    <div class="modal-head">
+      <h2>句子列表</h2>
+      <button class="icon-btn" data-close="maskList"><svg><use href="#i-close"/></svg></button>
+    </div>
+    <div class="sentence-list" id="sentenceList"></div>
+  </div>
+</div>
+
+<div class="word-pop" id="wordPop" hidden>
+  <div class="wp-head">
+    <div class="wp-word" id="wpWord">word</div>
+    <button class="icon-btn icon-btn-xs" id="wpClose"><svg><use href="#i-close"/></svg></button>
+  </div>
+  <div class="wp-ipa" id="wpIpa">/wɜːd/</div>
+  <div class="wp-mean" id="wpMean">释义</div>
+  <div class="wp-actions">
+    <button class="wp-btn" id="wpPlay"><svg><use href="#i-volume"/></svg>发音</button>
+    <button class="wp-btn wp-btn-accent" id="wpSave"><svg><use href="#i-plus"/></svg>收藏</button>
+    <button class="wp-btn" id="wpAsk"><svg><use href="#i-sparkle"/></svg>问助教</button>
+  </div>
+</div>
+
+<div class="mask" id="maskTutor" hidden>
+  <div class="modal modal-tutor">
+    <div class="modal-head">
+      <div class="tutor-title"><span class="tutor-avatar"><svg><use href="#i-sparkle"/></svg></span><div><h2>语法助教</h2><p id="tutorSub">基于当前句子的语法结构即时讲解</p></div></div>
+      <button class="icon-btn" data-close="maskTutor"><svg><use href="#i-close"/></svg></button>
+    </div>
+    <div class="tutor-body" id="tutorBody"></div>
+    <div class="tutor-foot">
+      <input id="tutorInput" type="text" placeholder="针对这句话再问点什么，例如：为什么用 would like 不用 want？">
+      <button class="btn btn-primary" id="tutorSend">提问</button>
+    </div>
+  </div>
+</div>
+
+<input type="file" id="pImageFile" accept="image/*" hidden>
+
+<div class="toast" id="toast"></div>
+
+<script defer src="js/data.js?v=20261210j"></script>
+<script defer src="js/scenery.js?v=20261210j"></script>
+<script defer src="js/dict.js?v=20261210j"></script>
+<script defer src="js/phonetics.js?v=20261210j"></script>
+<script defer src="js/store.js?v=20261210j"></script>
+<script defer src="js/sfx.js?v=20261210j"></script>
+<script defer src="js/webtts.js?v=20261210j"></script>
+<script defer src="js/speech.js?v=20261210j"></script>
+<script defer src="js/grammar.js?v=20261210j"></script>
+<script defer src="js/practice.js?v=20261210j"></script>
+<script defer src="js/vkbd.js?v=20261210j"></script>
+<script defer src="js/settings.js?v=20261210j"></script>
+<script defer src="js/importer.js?v=20261210j"></script>
+<script defer src="js/ui.js?v=20261210j"></script>
+<script defer src="js/app.js?v=20261210j"></script>
+</body>
+</html>

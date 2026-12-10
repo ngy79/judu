@@ -1,0 +1,1777 @@
+/* ===========================================================
+   句读 · practice — 五种练习模式引擎
+   整句听写 / 语块拼句 / 填空模式 / 阅读跟打 / 打字练习
+   =========================================================== */
+
+(function () {
+
+  function $(id) { return document.getElementById(id); }
+
+  var MODES = [
+    {
+      id: "dictation", name: "整句听写", badge: "推荐", icon: "i-volume",
+      desc: "跟着听到的内容，把句子完整敲出来，练熟拼写、语序和整句表达。",
+      levels: [
+        { id: "beginner", b: "初级", s: "单词·词组·句子", d: "一句分三步：先逐词拼写，再用词组拼句，最后整句听写。" },
+        { id: "intermediate", b: "中级", s: "词组·整句", d: "先拼写词组，再用这些词组拼接整句。" },
+        { id: "advanced", b: "高级", s: "仅句子", d: "整句盲听，不给任何提示，专注语序、连读和地道表达。" }
+      ]
+    },
+    {
+      id: "chunks", name: "语块拼句", icon: "i-grid",
+      desc: "把打散的语块按正确顺序拼回原句，训练语序直觉。",
+      levels: [
+        { id: "standard", b: "标准", s: "按语法词块", d: "以语法成分（主语／谓语／状语…）为最小单位拼句，先建立结构感。" },
+        { id: "advanced", b: "高级", s: "单词全打散", d: "拆到单词级别，顺序完全打乱，考验真正的语序掌握。" }
+      ]
+    },
+    {
+      id: "blank", name: "填空模式", icon: "i-cards",
+      desc: "整句只留几个空位，填出关键词，兼顾理解与拼写。",
+      levels: [
+        { id: "partial", b: "部分", s: "只挖重点词", d: "只挖掉实词，虚词保留，适合先熟悉句子轮廓。" },
+        { id: "full", b: "全部", s: "关键词全挖", d: "所有实词都挖空，只剩语法骨架，难度更高。" }
+      ]
+    },
+    {
+      id: "read", name: "阅读跟打", icon: "i-article",
+      desc: "句子或文章直接摆在眼前，照着敲一遍，练手速与准确度。",
+      levels: [
+        { id: "sentence", b: "单句", s: "逐句跟打", d: "一句一句照着敲，逐字符实时校对。" },
+        { id: "article", b: "整段", s: "整段连打", d: "整段连续输入，练节奏和长句耐力。" }
+      ]
+    },
+    {
+      id: "typing", name: "打字练习", icon: "i-keyboard",
+      desc: "单词只露一部分字母，打对一个才浮现下一个。",
+      levels: [
+        { id: "easy", b: "简单", s: "露前两个字母", d: "每个单词露出前两个字母，其余用点遮住。" },
+        { id: "normal", b: "标准", s: "只露首字母", d: "只露首字母，其余边打边显现。" },
+        { id: "hard", b: "困难", s: "完全隐藏", d: "完全遮住，全靠听音拼写。" }
+      ]
+    }
+  ];
+
+  var FUNC = ("a an the to of in on at for with from by and or but so that this it is am are was were be been " +
+    "my your his her its our their me you he she we they i not do does did have has had will would can could " +
+    "should must as if when while than then there here").split(" ");
+
+  function isFunc(w) { return FUNC.indexOf(String(w).toLowerCase()) > -1; }
+
+  function tokenize(en) {
+    return String(en).split(/\s+/).filter(Boolean).map(function (raw) {
+      var m = raw.match(/^([^A-Za-z']*)([A-Za-z'’\-]*)(.*)$/) || [];
+      var lead = m[1] || "";
+      var core = m[2] || raw;
+      var tail = m[3] || "";
+      return { raw: raw, lead: lead, core: core, punct: tail };
+    });
+  }
+
+  /* 从语法词块提取每个单词的 tone 颜色
+     返回和 tokens 等长的数组，每项是 tone 字符串或 null */
+  function extractWordTones(chunks, tokens) {
+    if (!chunks || !chunks.length) return [];
+    var wordTones = [];
+    chunks.forEach(function (c) {
+      var tone = c.tone || null;
+      var parts = c.parts || (c.text ? [{ t: c.text }] : []);
+      parts.forEach(function (p) {
+        var words = String(p.t || "").split(/\s+/).filter(Boolean);
+        words.forEach(function (w) {
+          /* 去掉可能的标点，只留单词主体 */
+          var clean = w.replace(/^[^A-Za-z']+/, "").replace(/[^A-Za-z']+$/, "");
+          if (clean) wordTones.push({ word: clean.toLowerCase(), tone: tone });
+        });
+      });
+    });
+
+    /* 和 tokens 对应，按顺序匹配 */
+    var result = [];
+    var j = 0;
+    for (var i = 0; i < tokens.length; i++) {
+      var tCore = (tokens[i].core || "").toLowerCase();
+      var found = null;
+      /* 在 wordTones 中从 j 开始找匹配的 */
+      for (var k = j; k < wordTones.length; k++) {
+        if (wordTones[k].word === tCore) {
+          found = wordTones[k].tone;
+          j = k + 1;
+          break;
+        }
+      }
+      result.push(found);
+    }
+    return result;
+  }
+
+  function same(a, b) {
+    var strict = window.Store.state.settings.strict;
+    if (strict) return a === b;
+    return String(a).toLowerCase().replace(/[’]/g, "'") === String(b).toLowerCase().replace(/[’]/g, "'");
+  }
+
+  var P = {
+    course: null,
+    idx: 0,
+    mode: "dictation",
+    level: "advanced",
+    stage: 0,          // 听写内部分阶段（初级：单词→词组→整句；中级：词组→整句）
+    sentence: null,
+    tokens: [],
+    slots: [],
+    active: 0,
+    revealed: false,
+    finished: false,
+    startedAt: 0,
+    timer: null,
+    slotEls: [],
+    bank: [],
+    answer: [],
+    blanks: [],
+    typingIdx: 0,
+    typingWords: [],
+    open: false,
+    /* 按档位展开的练习单元表（单词 / 词组 / 整句） */
+    units: [],
+    unit: 0,
+    unitTyped: "",
+    unitDone: false,
+    unitWrong: 0,
+    /* 答题统计 */
+    wrongCount: 0,       // 写错次数
+    submitCount: 0,      // 提交次数
+    /* 语法颜色 */
+    wordTones: []        // 每个单词对应的语法 tone
+  };
+
+  /* ===========================================================
+     工具
+     =========================================================== */
+
+  function sfx(soft) {
+    var st = window.Store.state.settings;
+    if (!st.sfxEnabled) return;
+    window.Sfx.play(st.sfxPreset, { soft: !!soft });
+  }
+
+  function toast(msg) { if (window.UI) window.UI.toast(msg); }
+
+  function levelInfo() {
+    var m = MODES.filter(function (x) { return x.id === P.mode; })[0] || MODES[0];
+    var lv = m.levels.filter(function (x) { return x.id === P.level; })[0] || m.levels[0];
+    return { mode: m, level: lv };
+  }
+
+  function updateModeTag() {
+    var li = levelInfo();
+    var tag = li.mode.name + " · " + li.level.b;
+    $("modeTag").textContent = tag;
+  }
+
+  /* ===========================================================
+     渲染：通用
+     =========================================================== */
+
+  function renderHeader() {
+    var c = P.course;
+    $("pLesson").textContent = (c.title || "课程");
+    var li = levelInfo();
+    var stageName = "整句";
+    var pos = "";
+    if (P.mode === "dictation" && P.units.length) {
+      /* 分母是「这一档的练习单元数」，不是句子数 */
+      var u = P.units[P.unit];
+      if (u) stageName = u.kind === "word" ? "单词" : (u.kind === "phrase" ? "词组" : "整句");
+      pos = (P.unit + 1) + "/" + P.units.length;
+      var upct = ((P.unit + 1) / Math.max(1, P.units.length)) * 100;
+      $("pProgressBar").style.width = upct + "%";
+    } else {
+      var n = (c.sentences || []).length;
+      pos = (P.idx + 1) + "/" + n;
+      $("pProgressBar").style.width = ((P.idx + 1) / Math.max(1, n)) * 100 + "%";
+    }
+    var sub = li.mode.name + " · " + li.level.b + " · " + stageName + " · " + pos;
+    var el = $("pSub");
+    if (el) el.textContent = sub;
+  }
+
+  function renderImage() {
+    var host = $("pImage");
+    var src = window.Store.getImage(P.course.id, P.idx);
+    var st = window.Store.state.settings;
+    var on = st.showImage !== false;
+    if (src && on) {
+      $("pImageEl").src = src;
+      host.hidden = false;
+    } else {
+      host.hidden = true;
+      $("pImageEl").removeAttribute("src");
+    }
+    var hint = $("pImageHint");
+    if (hint) hint.hidden = !(on && !src);
+  }
+
+  /* 课程级背景插画：让练习页不至于一片空白，也给句子一个视觉锚点 */
+  function renderScene() {
+    var host = $("pScene");
+    if (!host) return;
+    var st = window.Store.state.settings;
+    if (!window.Scenery || !P.course || !P.course.scene || st.showImage === false) {
+      host.innerHTML = "";
+      return;
+    }
+    host.innerHTML = window.Scenery.render(P.course.scene, P.course.palette);
+  }
+
+  function renderZh() {
+    var st = window.Store.state.settings;
+    var z = $("pZh");
+    z.textContent = P.sentence.zh || "";
+    z.style.display = st.showZh && P.sentence.zh ? "" : "none";
+  }
+
+  function renderGrammar() {
+    var st = window.Store.state.settings;
+    var strip = $("grammarStrip");
+    if (st.showGrammar && P.sentence.chunks && P.sentence.chunks.length) {
+      strip.hidden = false;
+      window.Grammar.renderStrip(P.sentence.chunks, $("gsInner"));
+    } else {
+      strip.hidden = true;
+    }
+  }
+
+  function showPane(id) {
+    ["pane-unit", "pane-dictation", "pane-chunks", "pane-blank", "pane-read", "pane-typing"].forEach(function (k) {
+      $(k).hidden = (k !== id);
+    });
+  }
+
+  function clearFeedback() {
+    var f = $("feedback");
+    f.hidden = true;
+    f.className = "feedback";
+    f.innerHTML = "";
+    $("answerReveal").hidden = true;
+  }
+
+  function setFeedback(ok, text) {
+    var f = $("feedback");
+    f.hidden = false;
+    f.className = "feedback " + (ok ? "ok" : "err");
+    f.innerHTML = '<svg><use href="#' + (ok ? "i-check" : "i-close") + '"/></svg><span>' + text + "</span>";
+  }
+
+  /* ===========================================================
+     模式 1：整句听写
+     =========================================================== */
+
+  function renderDictation() {
+    showPane("pane-dictation");
+    P.tokens = tokenize(P.sentence.en);
+    P.slots = P.tokens.map(function (t) { return { typed: "", right: false, wrong: false }; });
+    P.active = 0;
+    P.revealed = false;
+    P.finished = false;
+    P.slotEls = [];
+    P.wrongCount = 0;
+    P.submitCount = 0;
+    /* 计算每个单词的语法颜色 */
+    P.wordTones = extractWordTones(P.sentence.chunks, P.tokens);
+
+    var host = $("slots");
+    host.innerHTML = "";
+
+    P.tokens.forEach(function (tk, i) {
+      var s = document.createElement("div");
+      s.className = "slot";
+      s.dataset.i = i;
+
+      var txt = document.createElement("div");
+      txt.className = "slot-text";
+      var line = document.createElement("div");
+      line.className = "slot-line";
+      s.appendChild(txt);
+      s.appendChild(line);
+
+      /* 单词音标（设置开启时显示） */
+      var ipa = document.createElement("div");
+      ipa.className = "slot-ipa";
+      if (window.Dict) {
+        var entry = window.Dict.lookup(tk.core);
+        if (entry && entry.ipa) ipa.textContent = entry.ipa;
+      }
+      s.appendChild(ipa);
+
+      s.addEventListener("click", function () {
+        if (!P.slots[i].right && !P.finished) { P.active = i; paintSlots(); }
+        /* 键盘被临时收起了，点答题区就弹回来 */
+        if (window.VKeyboard && window.VKeyboard.isDismissed() && !P.finished) {
+          window.VKeyboard.show();
+        }
+        if (window.Store.state.settings.clickWordPlay) {
+          /* 整句正在播放时不发单词音：等整句读完，再点单词才响 */
+          if (window.Speech && window.Speech.isSpeaking()) return;
+          window.Speech.resume && window.Speech.resume();  /* 用户主动点击，解除静音锁 */
+          window.Speech.speakWord(tk.core);
+        }
+        focusTyper();
+      });
+
+      host.appendChild(s);
+      P.slotEls.push(s);
+    });
+
+    $("slotsHint").style.visibility = "";
+    $("slotsHint").innerHTML = isTouch
+      ? '轻触题目区域唤起键盘 · 按 <kbd>空格</kbd> 确认单词'
+      : '按 <kbd>空格</kbd> 确认单词 · <kbd>Enter</kbd> 提交整句 · <kbd>Ctrl+\'</kbd> 重听';
+    paintSlots();
+    focusStage();
+  }
+
+  function paintSlots() {
+    var st = window.Store.state.settings;
+    var showIpa = st.showWordIpa;
+    var showGramColor = (P.revealed || P.finished) && st.showGrammar !== false;
+    P.tokens.forEach(function (tk, i) {
+      var s = P.slotEls[i];
+      if (!s) return;
+      var txt = s.querySelector(".slot-text");
+      var ipaEl = s.querySelector(".slot-ipa");
+      var slot = P.slots[i];
+      s.classList.toggle("is-active", i === P.active && !P.finished);
+      s.classList.toggle("is-right", slot.right);
+      s.classList.toggle("is-wrong", slot.wrong && !slot.right);
+      s.classList.toggle("has-ipa", !!(showIpa && ipaEl && ipaEl.textContent));
+      /* 语法颜色：
+         - 中级：下划线就带颜色（帮助看清语块分组）
+         - 初级/高级：答案揭晓后才显示颜色
+         - 已揭晓或完成时：文字也着色 */
+      var tone = P.wordTones && P.wordTones[i];
+      var showToneLine = (P.level === "intermediate") || P.revealed || P.finished;
+      var showToneText = (P.revealed || P.finished) && st.showGrammar !== false;
+      ["t-mint", "t-pink", "t-blue", "t-violet", "t-amber",
+       "tl-mint", "tl-pink", "tl-blue", "tl-violet", "tl-amber"].forEach(function (c) {
+        s.classList.remove(c);
+      });
+      if (showToneLine && tone) s.classList.add("tl-" + tone);
+      if (showToneText && tone) s.classList.add("t-" + tone);
+
+      var showPunct = (slot.right || P.revealed);
+      var text = slot.typed;
+
+      if (slot.right || P.revealed) {
+        text = tk.core + (showPunct ? tk.punct : "");
+      }
+
+      if (i === P.active && !P.finished && !slot.right) {
+        txt.innerHTML = "";
+        /* 三档全部取消首字母提示：只显示已输入的字母和光标 */
+        txt.appendChild(document.createTextNode(text));
+        var caret = document.createElement("span");
+        caret.className = "slot-caret";
+        txt.appendChild(caret);
+      } else {
+        txt.textContent = text;
+      }
+    });
+  }
+
+  function typeChar(ch) {
+    var u = curUnit();
+    if (!u || P.unitDone) return;
+    if (u.kind === "sentence") {
+      var sl = P.slots[P.active];
+      if (!sl || sl.right) return;
+      if (sl.typed.length >= P.tokens[P.active].core.length + 4) return;
+      sl.typed += ch;
+      sl.wrong = false;
+      sfx();
+      paintUnit();
+      return;
+    }
+    if ((P.unitTyped || "").length >= u.text.length + 4) return;
+    P.unitTyped = (P.unitTyped || "") + ch;
+    sfx();
+    paintUnit();
+  }
+
+  function backspaceOne() {
+    var u = curUnit();
+    if (!u || P.unitDone) return;
+    if (u.kind === "sentence") {
+      var slot = P.slots[P.active];
+      if (slot && slot.typed.length) {
+        slot.typed = slot.typed.slice(0, -1);
+        slot.wrong = false;
+      } else if (P.active > 0) {
+        P.active--;
+        P.slots[P.active].right = false;
+        P.slots[P.active].wrong = false;
+        P.slots[P.active].typed = "";
+      }
+      sfx();
+      paintUnit();
+      return;
+    }
+    P.unitTyped = (P.unitTyped || "").slice(0, -1);
+    sfx();
+    paintUnit();
+  }
+
+  function dictKey(e) {
+    var k = e.key;
+    if (P.unitDone) {
+      if (k === "Enter" || k === " ") { e.preventDefault(); next(); }
+      return;
+    }
+    if (k === " ") { e.preventDefault(); commitUnit(false); return; }
+    if (k === "Enter") { e.preventDefault(); commitUnit(true); return; }
+    if (k === "Backspace") { e.preventDefault(); backspaceOne(); return; }
+    if (k.length === 1 && /[A-Za-z'’\-]/.test(k) && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault();
+      typeChar(k);
+      return;
+    }
+    var u = curUnit();
+    if (u && u.kind === "sentence") {
+      if (k === "ArrowRight" && P.active < P.slots.length - 1) {
+        e.preventDefault(); P.active++; paintUnit();
+      }
+      if (k === "ArrowLeft" && P.active > 0) {
+        e.preventDefault(); P.active--; paintUnit();
+      }
+    }
+  }
+
+  /* 当前单元的「下一词 / 提交」 */
+  function commitUnit(all) {
+    var u = curUnit();
+    if (!u || P.unitDone) return;
+    if (u.kind === "sentence") {
+      if (all) checkAll();
+      else commitWord();
+      return;
+    }
+    if (!(P.unitTyped || "").trim()) return;
+    if (same(P.unitTyped, u.text)) {
+      correctUnit();
+    } else {
+      P.wrongCount++;
+      unitShake();
+    }
+  }
+
+  /* ---------------- 移动端：软键盘承接 ---------------- */
+  var isTouch = false;
+  try {
+    isTouch = window.matchMedia("(pointer: coarse)").matches || ("ontouchstart" in window);
+  } catch (e) { isTouch = false; }
+
+  function focusTyper() {
+    if (!isTouch) return;
+    /* 内置虚拟键盘启用时，不再弹出系统键盘 */
+    if (window.VKeyboard && window.VKeyboard.isEnabled() && P.mode === "dictation") return;
+    var t = document.getElementById("hiddenTyper");
+    if (!t) return;
+    try { t.value = ""; t.focus({ preventScroll: true }); } catch (e2) { try { t.focus(); } catch (e3) {} }
+  }
+
+  function commitWord() {
+    var slot = P.slots[P.active];
+    var tk = P.tokens[P.active];
+    if (!slot || slot.right) return;
+    if (!slot.typed.trim()) return;
+
+    if (same(slot.typed, tk.core)) {
+      slot.right = true;
+      slot.wrong = false;
+      sfx();
+      /* 跳到下一个需要填的词（跳过已自动填好的功能词） */
+      var nextIdx = P.active + 1;
+      while (nextIdx < P.slots.length && P.slots[nextIdx].right) nextIdx++;
+      if (nextIdx < P.slots.length) {
+        P.active = nextIdx;
+        paintUnit();
+      } else {
+        paintUnit();
+        correctUnit();
+      }
+    } else {
+      slot.wrong = true;
+      P.wrongCount++;
+      sfx();
+      paintUnit();
+      unitShake();
+    }
+  }
+
+  function checkAll() {
+    P.submitCount++;
+    var allRight = true;
+    P.slots.forEach(function (slot, i) {
+      if (slot.right) return;
+      if (slot.typed && same(slot.typed, P.tokens[i].core)) {
+        slot.right = true;
+        slot.wrong = false;
+      } else if (slot.typed) {
+        slot.wrong = true;
+        allRight = false;
+      } else {
+        allRight = false;
+      }
+    });
+    paintUnit();
+    if (allRight) correctUnit();
+    else {
+      setFeedback(false, "还有单词没写对，再听一遍？");
+      if (window.Store.state.settings.sfxOnError) window.Sfx.error();
+    }
+  }
+
+  function finishAll() {
+    correctUnit();
+  }
+
+  /* ---------- 答题结果面板 ---------- */
+  function showResultPanel() {
+    var host = $("resultPanel");
+    if (!host) return;
+    host.hidden = false;
+
+    /* 统计数据 */
+    var st = window.Store.state.settings;
+    var wrongs = P.wrongCount;
+    var submits = P.submitCount || 1;
+    var perf = "一遍过";
+    if (wrongs > 0) perf = "错了 " + wrongs + " 次";
+    else if (submits > 1) perf = "提交 " + submits + " 次";
+
+    $("resStats").innerHTML =
+      '<span class="res-stat"><em>' + submits + '</em>次提交</span>' +
+      '<span class="res-stat"><em>' + wrongs + '</em>次写错</span>' +
+      '<span class="res-stat res-tag">' + perf + '</span>';
+
+    /* 语法词块 */
+    var gsHost = $("resGrammar");
+    if (gsHost && P.sentence.chunks && P.sentence.chunks.length && st.showGrammar !== false) {
+      gsHost.hidden = false;
+      window.Grammar.renderStrip(P.sentence.chunks, $("resGrammarInner"));
+    } else if (gsHost) {
+      gsHost.hidden = true;
+    }
+
+    /* 收藏状态 */
+    var fav = window.Store.isFavorited(P.course.id, P.idx);
+    var favBtn = $("resFavBtn");
+    if (favBtn) {
+      favBtn.classList.toggle("is-on", fav);
+      favBtn.innerHTML = fav
+        ? '<svg><use href="#i-check"/></svg>已收藏'
+        : '<svg><use href="#i-bookmark"/></svg>收藏';
+    }
+  }
+
+  function hideResultPanel() {
+    var host = $("resultPanel");
+    if (host) host.hidden = true;
+  }
+
+  function toggleFavorite() {
+    if (!P.course) return;
+    var now = window.Store.toggleFavorite(P.course.id, P.idx);
+    var favBtn = $("resFavBtn");
+    if (favBtn) {
+      favBtn.classList.toggle("is-on", now);
+      favBtn.innerHTML = now
+        ? '<svg><use href="#i-check"/></svg>已收藏'
+        : '<svg><use href="#i-bookmark"/></svg>收藏';
+    }
+    toast(now ? "已加入收藏" : "已取消收藏");
+  }
+
+  /* ---------- 点击空白收起键盘 ---------- */
+  var _blankTapBound = false;
+  function bindBlankTap() {
+    if (_blankTapBound) return;
+    _blankTapBound = true;
+
+    var pInner = document.querySelector(".p-inner");
+    if (!pInner) return;
+
+    function onBlankTap(ev) {
+      if (!P.open || P.mode !== "dictation" || !window.VKeyboard || !window.VKeyboard.isOpen()) return;
+      /* 只响应直接点在 p-inner 上的（空白区域），点在子元素上的不算 */
+      if (ev.target !== pInner) return;
+      window.VKeyboard.dismiss();
+    }
+
+    pInner.addEventListener("click", onBlankTap);
+    pInner.addEventListener("touchend", function (e) {
+      if (e.target === pInner) { e.preventDefault(); onBlankTap(e); }
+    }, { passive: false });
+  }
+
+  function showReveal() {
+    var r = $("answerReveal");
+    $("arEn").textContent = P.sentence.en;
+    $("arZh").textContent = P.sentence.zh || "";
+    r.hidden = false;
+  }
+
+  /* ===========================================================
+     整句听写 · 三档独立内容
+     初级：单词 → 词组拼句 → 整句
+     中级：词组 → 词组拼句
+     高级：整句盲听
+     =========================================================== */
+
+  var STAGE_SETS = {
+    beginner: ["words", "assemble", "sentence"],
+    intermediate: ["phrases", "assemble"],
+    advanced: ["sentence"]
+  };
+  var STAGE_LABELS = { words: "单词", phrases: "词组", assemble: "词组拼句", sentence: "整句" };
+
+  function stageSet() {
+    return (P.mode === "dictation") ? (STAGE_SETS[P.level] || ["sentence"]) : ["sentence"];
+  }
+
+  function curStage() {
+    var arr = stageSet();
+    return arr[Math.min(P.stage || 0, arr.length - 1)];
+  }
+
+  /* 本句的词组单元（语块）；没有语块数据时按语法规则临时切分 */
+  function chunkUnits() {
+    return chunkUnitsOf(P.sentence);
+  }
+
+  function chunkUnitsOf(s) {
+    var chunks = (s.chunks && s.chunks.length)
+      ? s.chunks
+      : (window.Grammar ? window.Grammar.inferChunks(s.en) : []);
+    return chunks.map(function (c) {
+      var parts = c.parts || [{ t: c.text || "", zh: "" }];
+      var text = parts.map(function (p) { return p.t; }).join(" ").trim();
+      var zh = parts.map(function (p) { return p.zh || ""; })
+        .filter(function (z) { return z && z !== "—"; }).join("·");
+      return { text: text, zh: zh };
+    }).filter(function (u) { return u.text; });
+  }
+
+  /* ===========================================================
+     逐单元题单：初级 词+词组+整句 / 中级 词组+整句 / 高级 整句
+     整课拉平成一条序列，分母就是这条序列的长度
+     =========================================================== */
+
+  function zhWordsOf(s) {
+    var out = [];
+    (s.chunks || []).forEach(function (c) {
+      (c.parts || []).forEach(function (p) {
+        String(p.t || "").split(/\s+/).filter(Boolean).forEach(function (w) {
+          var core = w.replace(/^[^A-Za-z']+/, "").replace(/[^A-Za-z']+$/, "").toLowerCase();
+          if (core) out.push({ w: core, zh: p.zh || "" });
+        });
+      });
+    });
+    return out;
+  }
+
+  /* 单词的中文：按顺序在语块 parts 里找同名单词，找不到就空着 */
+  function zhOfWord(s, core) {
+    var list = zhWordsOf(s);
+    var key = String(core).toLowerCase();
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].w === key) {
+        var z = list[i].zh;
+        list.splice(0, i + 1);
+        return z === "—" ? "" : z;
+      }
+    }
+    return "";
+  }
+
+  function buildUnits() {
+    var out = [];
+    (P.course.sentences || []).forEach(function (s, si) {
+      var toks = tokenize(s.en);
+      if (P.level === "beginner") {
+        toks.forEach(function (tk, ti) {
+          if (!tk.core) return;
+          out.push({ kind: "word", si: si, ti: ti, text: tk.core, zh: zhOfWord(s, tk.core) });
+        });
+      }
+      if (P.level !== "advanced") {
+        chunkUnitsOf(s).forEach(function (c, ci) {
+          out.push({ kind: "phrase", si: si, ci: ci, text: c.text, zh: c.zh });
+        });
+      }
+      out.push({ kind: "sentence", si: si, text: s.en, zh: s.zh || "" });
+    });
+    return out;
+  }
+
+  function curUnit() { return P.units[P.unit]; }
+
+  function firstUnitOfSentence(si) {
+    for (var i = 0; i < P.units.length; i++) {
+      if (P.units[i].si === si) return i;
+    }
+    return 0;
+  }
+
+  /* ---------------- 单元渲染 ---------------- */
+
+  function renderUnit() {
+    var u = curUnit();
+    if (!u) return;
+    P.idx = u.si;
+    P.sentence = P.course.sentences[P.idx];
+    P.tokens = tokenize(P.sentence.en);
+    P.unitDone = false;
+    P.finished = false;
+    P.revealed = false;
+    P.unitWrong = 0;
+    P.unitTyped = "";
+    P.wrongCount = 0;
+    P.submitCount = 0;
+
+    showPane("pane-unit");
+    clearFeedback();
+    $("unitDone").hidden = true;
+    $("practice").classList.remove("is-unit-done");
+
+    if (u.kind === "sentence") {
+      P.slots = P.tokens.map(function () { return { typed: "", right: false, wrong: false }; });
+      P.active = 0;
+      P.slotEls = [];
+      P.wordTones = extractWordTones(P.sentence.chunks, P.tokens);
+    }
+
+    renderHeader();
+    renderImage();
+    renderScene();
+    renderGrammar();
+    updateModeTag();
+
+    var hint = $("unitHint");
+    hint.textContent = u.kind === "sentence" ? (P.sentence.zh || "") : (u.zh || "");
+    hint.classList.toggle("is-sentence", u.kind === "sentence");
+
+    paintUnit();
+    focusStage();
+
+    if (window.WebTTS && window.WebTTS.prefetch && P.sentence) {
+      try { window.WebTTS.prefetch(P.sentence.en); } catch (e) {}
+    }
+  }
+
+  function paintUnit() {
+    var u = curUnit();
+    if (!u) return;
+    var card = $("unitCard");
+    var host = $("unitText");
+    card.classList.toggle("is-sentence", u.kind === "sentence");
+    host.innerHTML = "";
+
+    if (u.kind === "sentence") {
+      P.tokens.forEach(function (tk, i) {
+        var slot = P.slots[i];
+        var s = document.createElement("span");
+        s.className = "uc-word";
+        s.dataset.i = i;
+        s.style.minWidth = Math.max(30, tk.core.length * 10) + "px";
+
+        if (slot.right || P.revealed) {
+          s.textContent = tk.core + (P.revealed ? tk.punct : "");
+          s.classList.add("is-right");
+        } else if (i === P.active && !P.unitDone) {
+          s.textContent = slot.typed;
+          s.classList.add("is-active");
+          var caret = document.createElement("i");
+          caret.className = "uc-caret";
+          s.appendChild(caret);
+        } else {
+          s.textContent = "";
+        }
+
+        s.addEventListener("click", function () {
+          if (P.unitDone || slot.right) return;
+          P.active = i;
+          paintUnit();
+          window.Speech.resume && window.Speech.resume();
+          window.Speech.speakWord(tk.core);
+          window.VKeyboard && window.VKeyboard.show();
+        });
+
+        host.appendChild(s);
+      });
+      return;
+    }
+
+    var val = P.unitTyped || "";
+    host.appendChild(document.createTextNode(val));
+    if (!P.unitDone) {
+      var caret = document.createElement("i");
+      caret.className = "uc-caret";
+      host.appendChild(caret);
+    }
+  }
+
+  function paintUnitTyped() {
+    paintUnit();
+  }
+
+  /* ---------------- 判题 ---------------- */
+
+  function unitShake() {
+    var card = $("unitCard");
+    card.classList.remove("is-wrong");
+    void card.offsetWidth;
+    card.classList.add("is-wrong");
+    if (window.Store.state.settings.sfxOnError) window.Sfx.error();
+  }
+
+  function correctUnit() {
+    var u = curUnit();
+    if (!u || P.unitDone) return;
+    P.unitDone = true;
+    P.finished = true;
+
+    clearFeedback();
+    $("udWord").textContent = u.text;
+    $("udWord").classList.toggle("is-long", u.text.length > 16);
+    $("udZh").textContent = u.zh || "";
+    $("udPillText").textContent = P.wrongCount > 0 ? "写错 " + P.wrongCount + " 次" : "一遍过";
+    $("unitDone").hidden = false;
+    $("pane-unit").hidden = true;
+    $("practice").classList.add("is-unit-done");
+    window.Sfx.success();
+
+    if (u.kind === "sentence") {
+      window.Store.markDone(P.course.id, P.idx, true, P.mode);
+    }
+    /* 答对后收起键盘，让反馈页占满整屏 */
+    if (window.VKeyboard && window.VKeyboard.isEnabled()) {
+      window.VKeyboard.setLocked(false);
+      window.VKeyboard.hide();
+    }
+  }
+
+  function retryUnit() {
+    var u = curUnit();
+    if (!u) return;
+    P.unitDone = false;
+    P.finished = false;
+    P.revealed = false;
+    P.unitTyped = "";
+    P.wrongCount = 0;
+    $("unitDone").hidden = true;
+    $("practice").classList.remove("is-unit-done");
+    showPane("pane-unit");
+    if (u.kind === "sentence") {
+      P.slots = P.tokens.map(function () { return { typed: "", right: false, wrong: false }; });
+      P.active = 0;
+    }
+    paintUnit();
+    playCurrent(true);
+    /* 重新答题时把键盘叫回来 */
+    if (window.VKeyboard && window.VKeyboard.isEnabled()) {
+      window.VKeyboard.setLocked(true);
+      window.VKeyboard.show();
+    }
+  }
+
+  /* ---------------- 播放 ---------------- */
+
+  function playCurrent(force) {
+    if (!P.open || !P.sentence) return;
+    var st = window.Store.state.settings;
+    if (!force && !st.autoPlayNext) return;
+    var u = curUnit();
+    primeSpeech();
+    if (!u) return;
+    if (u.kind === "word") window.Speech.speakWord(u.text);
+    else if (u.kind === "phrase") window.Speech.speakSequence([u.text], 0.92);
+    else window.Speech.speakRepeated(P.sentence.en);
+  }
+
+  function enterUnit() {
+    renderUnit();
+    playCurrent(false);
+  }
+
+  /* 本阶段要依次播放的内容；返回 null 表示直接读整句 */
+  function stageAudioTexts() {
+    var stg = curStage();
+    if (stg === "words") return P.tokens.map(function (t) { return t.core; });
+    if (stg === "phrases") return chunkUnits().map(function (u) { return u.text; });
+    return null;
+  }
+
+  function playStage() {
+    if (!P.sentence || !P.open) return;
+    var texts = stageAudioTexts();
+    if (texts && texts.length) window.Speech.speakSequence(texts, 0.92);
+    else window.Speech.speakRepeated(P.sentence.en);
+  }
+
+  /* 按阶段切换内置键盘：整句听写全程用内置键盘（单词阶段也要手动拼写） */
+  function applyStageKeyboard() {
+    if (!window.VKeyboard || !window.VKeyboard.isEnabled()) return;
+    if (P.mode === "dictation") {
+      window.VKeyboard.setLocked(true);
+      window.VKeyboard.show();
+    } else {
+      window.VKeyboard.setLocked(false);
+      window.VKeyboard.hide();
+    }
+  }
+
+  /* 输入框式听写：逐个拼写 unit（单词/词组） */
+  function renderInputDrill(units) {
+    showPane("pane-blank");
+    P.revealed = false;
+    P.finished = false;
+    P.blanks = [];
+
+    var host = $("blankLine");
+    host.innerHTML = "";
+
+    units.forEach(function (u, k) {
+      if (k > 0) {
+        var sep = document.createElement("span");
+        sep.className = "blank-sep";
+        sep.textContent = "／";
+        host.appendChild(sep);
+      }
+      var inp = document.createElement("input");
+      inp.className = "blank-input";
+      inp.type = "text";
+      inp.autocomplete = "off";
+      inp.autocapitalize = "off";
+      inp.spellcheck = false;
+      inp.style.width = Math.max(72, u.text.length * 13 + 24) + "px";
+      inp.addEventListener("input", function () {
+        sfx();
+        inp.classList.remove("is-wrong");
+      });
+      inp.addEventListener("keydown", function (e) {
+        if (e.key !== "Enter") return;
+        e.preventDefault();
+        var next = null;
+        for (var j = k + 1; j < P.blanks.length; j++) {
+          if (!P.blanks[j].el.value.trim()) { next = P.blanks[j].el; break; }
+        }
+        if (next) next.focus();
+        else checkInputDrill();
+      });
+      host.appendChild(inp);
+      P.blanks.push({ el: inp, core: u.text });
+    });
+
+    setTimeout(function () {
+      if (P.blanks[0]) P.blanks[0].el.focus();
+    }, 150);
+  }
+
+  function checkInputDrill() {
+    var ok = true;
+    P.blanks.forEach(function (b) {
+      var v = b.el.value.trim().replace(/\s+/g, " ");
+      if (v && same(v, b.core)) {
+        b.el.classList.remove("is-wrong");
+        b.el.classList.add("is-right");
+        b.el.value = b.core;
+      } else {
+        b.el.classList.remove("is-right");
+        b.el.classList.add("is-wrong");
+        ok = false;
+      }
+    });
+    if (ok) {
+      P.finished = true;
+      window.Sfx.success();
+      setFeedback(true, "这一关过了");
+      finishStage();
+    } else {
+      if (window.Store.state.settings.sfxOnError) window.Sfx.error();
+      setFeedback(false, "还有没写对的地方，再听一遍？");
+    }
+  }
+
+  /* 一关完成：还有下一关就自动进入，否则本句完成 */
+  function finishStage() {
+    var arr = stageSet();
+    var i = Math.min(P.stage || 0, arr.length - 1);
+    if (i < arr.length - 1) {
+      P.stage = i + 1;
+      setFeedback(true, "过关 · 下一关：" + (STAGE_LABELS[arr[P.stage]] || ""));
+      setTimeout(function () {
+        if (!P.open) return;
+        render();
+        playStage();
+      }, 1000);
+      return;
+    }
+    var st = window.Store.state.settings;
+    window.Store.markDone(P.course.id, P.idx, true, P.mode);
+    showReveal();
+    if (st.showResult) showResultPanel();
+    if (st.autoNext) setTimeout(function () { next(); }, 1500);
+  }
+
+  /* ===========================================================
+     模式 2：语块拼句
+     =========================================================== */
+
+  function buildChunkItems() {
+    if (P.level === "advanced") {
+      return P.tokens.map(function (t, i) {
+        return { id: "w" + i, text: t.core, order: i };
+      });
+    }
+    var chunks = P.sentence.chunks || window.Grammar.inferChunks(P.sentence.en);
+    var out = [];
+    var order = 0;
+    chunks.forEach(function (c, ci) {
+      var parts = c.parts || [{ t: c.text || "" }];
+      var text = parts.map(function (p) { return p.t; }).join(" ");
+      out.push({ id: "c" + ci, text: text, order: order++, tone: c.tone || window.Grammar.TONES[ci % 5] });
+    });
+    return out;
+  }
+
+  function renderChunks() {
+    showPane("pane-chunks");
+    P.revealed = false;
+    P.finished = false;
+
+    var items = buildChunkItems();
+    P.bank = items.slice();
+    P.answer = [];
+
+    /* 打乱，确保不是原顺序 */
+    var shuffled = items.slice();
+    for (var i = shuffled.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var t = shuffled[i]; shuffled[i] = shuffled[j]; shuffled[j] = t;
+    }
+    if (items.length > 2 && shuffled.every(function (x, k) { return x.order === k; })) {
+      shuffled.push(shuffled.shift());
+    }
+    P.bankOrder = shuffled;
+
+    paintChunks();
+    focusStage();
+  }
+
+  function paintChunks() {
+    var ans = $("chunkAnswer");
+    ans.innerHTML = "";
+    ans.className = "answer-line";
+    if (!P.answer.length) {
+      var ph = document.createElement("span");
+      ph.className = "al-placeholder";
+      ph.textContent = P.level === "advanced" ? "点击下方单词，按顺序拼成句子" : "点击下方词块，按顺序拼成句子";
+      ans.appendChild(ph);
+    } else {
+      P.answer.forEach(function (item, i) {
+        var b = document.createElement("button");
+        b.className = "wchip in-answer";
+        b.textContent = item.text;
+        b.title = "点击移回";
+        b.addEventListener("click", function () {
+          P.answer.splice(i, 1);
+          P.bank.push(item);
+          sfx();
+          paintChunks();
+        });
+        ans.appendChild(b);
+      });
+    }
+
+    var bank = $("wordbank");
+    bank.innerHTML = "";
+    P.bankOrder.forEach(function (item) {
+      if (P.bank.indexOf(item) < 0) return;
+      var b = document.createElement("button");
+      b.className = "wchip";
+      b.textContent = item.text;
+      if (item.tone) b.classList.add("t-" + item.tone);
+      b.addEventListener("click", function () {
+        P.bank.splice(P.bank.indexOf(item), 1);
+        P.answer.push(item);
+        sfx();
+        paintChunks();
+        if (!P.bank.length) setTimeout(checkChunks, 220);
+      });
+      bank.appendChild(b);
+    });
+  }
+
+  function checkChunks() {
+    var ok = P.answer.length === P.bankOrder.length &&
+      P.answer.every(function (it, i) { return it.order === i; });
+
+    var ans = $("chunkAnswer");
+    if (ok) {
+      ans.classList.add("is-right");
+      P.finished = true;
+      window.Sfx.success();
+      setFeedback(true, "语序完全正确");
+      finishStage();
+    } else {
+      ans.classList.add("is-wrong");
+      if (window.Store.state.settings.sfxOnError) window.Sfx.error();
+      setFeedback(false, "顺序还不对，再想想主干在哪");
+      setTimeout(function () {
+        ans.classList.remove("is-wrong");
+      }, 900);
+    }
+  }
+
+  /* ===========================================================
+     模式 3：填空
+     =========================================================== */
+
+  function renderBlank() {
+    showPane("pane-blank");
+    P.tokens = tokenize(P.sentence.en);
+    P.blanks = [];
+    P.finished = false;
+    P.revealed = false;
+
+    var content = P.tokens.map(function (t, i) { return { t: t, i: i }; })
+      .filter(function (o) { return !isFunc(o.t.core); });
+
+    var pick;
+    if (P.level === "full") pick = content;
+    else pick = content.filter(function (_, k) { return k % 2 === 0; });
+    if (!pick.length) pick = content.slice(0, 1);
+
+    var blankSet = {};
+    pick.forEach(function (o) { blankSet[o.i] = true; });
+
+    var host = $("blankLine");
+    host.innerHTML = "";
+
+    P.tokens.forEach(function (tk, i) {
+      if (blankSet[i]) {
+        var inp = document.createElement("input");
+        inp.className = "blank-input";
+        inp.dataset.i = i;
+        inp.autocomplete = "off";
+        inp.spellcheck = false;
+        inp.style.width = Math.max(56, tk.core.length * 14 + 18) + "px";
+        inp.addEventListener("input", function () {
+          sfx();
+          inp.classList.remove("is-wrong");
+          if (inp.value.length >= tk.core.length + 1) {
+            var nextIn = host.querySelector('input[data-i="' + (i + 1) + '"]');
+            var all = Array.prototype.slice.call(host.querySelectorAll("input"));
+            var pos = all.indexOf(inp);
+            if (all[pos + 1]) all[pos + 1].focus();
+          }
+        });
+        inp.addEventListener("keydown", function (e) {
+          if (e.key === "Enter") { e.preventDefault(); checkBlank(); }
+        });
+        host.appendChild(inp);
+        P.blanks.push({ i: i, el: inp, core: tk.core });
+        if (tk.punct) {
+          var p = document.createElement("span");
+          p.className = "blank-word";
+          p.textContent = tk.punct;
+          host.appendChild(p);
+        }
+      } else {
+        var sp = document.createElement("span");
+        sp.className = "blank-word";
+        sp.textContent = tk.core + tk.punct;
+        host.appendChild(sp);
+      }
+    });
+
+    var first = host.querySelector("input");
+    if (first) setTimeout(function () { first.focus(); }, 120);
+    $("slotsHint");
+  }
+
+  function checkBlank() {
+    var ok = true;
+    P.blanks.forEach(function (b) {
+      if (same(b.el.value.trim(), b.core)) {
+        b.el.classList.add("is-right");
+        b.el.classList.remove("is-wrong");
+        b.el.value = b.core;
+      } else {
+        b.el.classList.add("is-wrong");
+        b.el.classList.remove("is-right");
+        ok = false;
+      }
+    });
+    if (ok) {
+      P.finished = true;
+      window.Sfx.success();
+      setFeedback(true, "填空全部正确");
+      finishStage();
+    } else {
+      if (window.Store.state.settings.sfxOnError) window.Sfx.error();
+      setFeedback(false, "红色的空再想想");
+    }
+  }
+
+  /* ===========================================================
+     模式 4：阅读跟打
+     =========================================================== */
+
+  function renderRead() {
+    showPane("pane-read");
+    P.finished = false;
+    P.revealed = true;
+
+    var text = P.sentence.en;
+    var src = $("readSource");
+    src.innerHTML = "";
+    var span = document.createElement("div");
+    span.style.whiteSpace = "pre-wrap";
+    P.readChars = [];
+
+    for (var i = 0; i < text.length; i++) {
+      var ch = document.createElement("span");
+      ch.className = "ch";
+      ch.textContent = text[i];
+      span.appendChild(ch);
+      P.readChars.push(ch);
+    }
+    src.appendChild(span);
+
+    if (P.sentence.zh) {
+      var zh = document.createElement("span");
+      zh.className = "rs-zh";
+      zh.textContent = P.sentence.zh;
+      src.appendChild(zh);
+    }
+
+    var ta = $("readInput");
+    ta.value = "";
+    ta.classList.remove("is-wrong");
+    ta.oninput = onReadInput;
+    ta.onkeydown = function (e) {
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); next(); }
+    };
+    setTimeout(function () { ta.focus(); }, 100);
+  }
+
+  function onReadInput() {
+    var ta = $("readInput");
+    var typed = ta.value;
+    var text = P.sentence.en;
+    var wrong = 0;
+
+    for (var i = 0; i < P.readChars.length; i++) {
+      var c = P.readChars[i];
+      c.classList.remove("ok", "bad", "cur");
+      if (i < typed.length) {
+        if (typed[i].toLowerCase() === text[i].toLowerCase()) c.classList.add("ok");
+        else { c.classList.add("bad"); wrong++; }
+      } else if (i === typed.length) {
+        c.classList.add("cur");
+      }
+    }
+
+    ta.classList.toggle("is-wrong", wrong > 0);
+
+    if (typed.length >= text.length && !P.finished) {
+      if (wrong === 0) {
+        P.finished = true;
+        window.Sfx.success();
+        setFeedback(true, "整句跟打完成，一字不差");
+        window.Store.markDone(P.course.id, P.idx, true, P.mode);
+        showReveal();
+        if (window.Store.state.settings.autoNext) setTimeout(next, 1400);
+      } else {
+        setFeedback(false, "有 " + wrong + " 个字符不对，红色的地方看一下");
+      }
+    }
+  }
+
+  /* ===========================================================
+     模式 5：打字练习
+     =========================================================== */
+
+  function maskOf(word) {
+    var lvl = P.level;
+    var n = word.length;
+    if (lvl === "easy") return Math.min(2, n);
+    if (lvl === "normal") return Math.min(1, n);
+    return 0;
+  }
+
+  function renderTyping() {
+    showPane("pane-typing");
+    P.typingWords = P.tokens.map(function (t) { return t.core; });
+    P.typingIdx = 0;
+    P.finished = false;
+    P.revealed = true;
+
+    var dots = $("typingDots");
+    dots.innerHTML = "";
+    P.typingWords.forEach(function () {
+      var i = document.createElement("i");
+      dots.appendChild(i);
+    });
+
+    var inp = $("typingInput");
+    inp.value = "";
+    inp.oninput = onTypingInput;
+    inp.onkeydown = function (e) {
+      if (e.key === "Enter") { e.preventDefault(); onTypingInput(); }
+    };
+    paintTypingWord();
+    setTimeout(function () { inp.focus(); }, 100);
+  }
+
+  function paintTypingWord() {
+    var host = $("typingWord");
+    var word = P.typingWords[P.typingIdx] || "";
+    var typed = $("typingInput").value || "";
+    var show = maskOf(word);
+    host.innerHTML = "";
+
+    for (var i = 0; i < word.length; i++) {
+      var s = document.createElement("span");
+      var ch = word[i];
+      if (i < typed.length && typed[i].toLowerCase() === ch.toLowerCase()) {
+        s.className = "tw-done";
+        s.textContent = ch;
+      } else if (i < show) {
+        s.className = "tw-shown";
+        s.textContent = ch;
+      } else {
+        s.className = "tw-mask";
+        s.textContent = ch === " " ? " " : "·";
+      }
+      host.appendChild(s);
+    }
+
+    var dots = $("typingDots").children;
+    for (var k = 0; k < dots.length; k++) {
+      dots[k].className = k < P.typingIdx ? "is-done" : (k === P.typingIdx ? "is-now" : "");
+    }
+  }
+
+  function onTypingInput() {
+    var inp = $("typingInput");
+    var word = P.typingWords[P.typingIdx] || "";
+    sfx();
+    paintTypingWord();
+
+    if (inp.value.toLowerCase() === word.toLowerCase()) {
+      P.typingIdx++;
+      inp.value = "";
+      if (P.typingIdx >= P.typingWords.length) {
+        P.finished = true;
+        window.Sfx.success();
+        setFeedback(true, "全部单词打完");
+        window.Store.markDone(P.course.id, P.idx, true, P.mode);
+        showReveal();
+        if (window.Store.state.settings.autoNext) setTimeout(next, 1400);
+        return;
+      }
+      paintTypingWord();
+      if (window.Store.state.settings.autoPlayWord) window.Speech.speakWord(P.typingWords[P.typingIdx]);
+    }
+  }
+
+  /* ===========================================================
+     渲染入口
+     =========================================================== */
+
+  function render() {
+    P.sentence = P.course.sentences[P.idx];
+    P.tokens = tokenize(P.sentence.en);
+    P.finished = false;
+    P.revealed = false;
+
+    clearFeedback();
+    renderHeader();
+    renderImage();
+    renderScene();
+    renderZh();
+    renderGrammar();
+    updateModeTag();
+    /* 隐藏结果面板 */
+    hideResultPanel();
+
+    if (P.mode === "dictation") {
+      /* 听写走逐单元题单：一屏一个单元（词 / 词组 / 整句） */
+      $("practice").classList.add("is-unit");
+      renderUnit();
+    }
+    else {
+      $("practice").classList.remove("is-unit");
+      if (P.mode === "chunks") renderChunks();
+      else if (P.mode === "blank") renderBlank();
+      else if (P.mode === "read") renderRead();
+      else if (P.mode === "typing") renderTyping();
+    }
+
+    applyStageKeyboard();
+
+    var st = window.Store.state.settings;
+    var pt = $("pTimer");
+    if (pt) pt.hidden = (P.mode === "dictation" || !st.showTimer);
+    $("btnGrammarToggle").classList.toggle("is-on", !!st.showGrammar);
+
+    /* 提前把当前句和下一句的音频缓存好，切句/重听时几乎没有延迟 */
+    if (window.WebTTS && window.WebTTS.prefetch && P.sentence) {
+      try {
+        window.WebTTS.prefetch(P.sentence.en);
+        var nx = P.course.sentences[P.idx + 1];
+        if (nx) window.WebTTS.prefetch(nx.en);
+      } catch (e) {}
+    }
+  }
+
+  function focusStage() {
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  }
+
+  /* ===========================================================
+     计时
+     =========================================================== */
+
+  function startTimer() {
+    P.startedAt = Date.now();
+    stopTimer();
+    P.timer = setInterval(function () {
+      var s = Math.floor((Date.now() - P.startedAt) / 1000);
+      $("pTimer").textContent = String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+    }, 500);
+  }
+  function stopTimer() {
+    if (P.timer) clearInterval(P.timer);
+    P.timer = null;
+  }
+
+  /* ===========================================================
+     导航
+     =========================================================== */
+
+  /* 自动播放：听写按当前单元内容读，其它模式读整句 */
+  function playSentence() {
+    if (P.mode === "dictation") playCurrent(false);
+    else playStage();
+  }
+
+  function next() {
+    if (!P.course) return;
+    if (P.mode === "dictation") {
+      if (P.unit < P.units.length - 1) {
+        P.unit++;
+        enterUnit();
+      } else {
+        toast("这一课练完了，换一课试试？");
+      }
+      return;
+    }
+    if (P.idx < P.course.sentences.length - 1) {
+      P.idx++;
+      render();
+      playSentence();
+    } else {
+      toast("这一课练完了，换一课试试？");
+      setFeedback(true, "本课已练到最后一句");
+    }
+  }
+
+  function prev() {
+    if (!P.course) return;
+    if (P.mode === "dictation") {
+      if (P.unit > 0) {
+        P.unit--;
+        enterUnit();
+      }
+      return;
+    }
+    if (P.idx > 0) {
+      P.idx--;
+      render();
+      playSentence();
+    }
+  }
+
+  function goto(i) {
+    if (i < 0 || i >= P.course.sentences.length) return;
+    /* 先关列表弹窗（会停掉旧声音），再渲染并播放新句子 */
+    if (window.UI) window.UI.closeMask("maskList");
+    if (P.mode === "dictation") {
+      P.unit = firstUnitOfSentence(i);
+      window.Speech.resume && window.Speech.resume();
+      enterUnit();
+      return;
+    }
+    P.idx = i;
+    render();
+    playSentence();
+  }
+
+  /* 移动端：延迟发声前先在（可能存在的）手势栈里 prime 一次引擎。
+     Edge/Chrome 手机会把「非用户触发的 speak」静默丢弃，先 prime 可显著降低概率。 */
+  function primeSpeech() {
+    if (window.Speech && window.Speech.prime) window.Speech.prime();
+  }
+
+  /* ===========================================================
+     对外接口
+     =========================================================== */
+
+  var Practice = {
+    MODES: MODES,
+    state: P,
+
+    modeById: function (id) {
+      return MODES.filter(function (m) { return m.id === id; })[0] || MODES[0];
+    },
+
+    open: function (opts) {
+      opts = opts || {};
+      var courseId = opts.courseId || window.Store.state.lastCourse || "c1";
+      P.course = window.Store.course(courseId) || window.Store.courses()[0];
+      P.idx = Math.max(0, Math.min((P.course.sentences || []).length - 1, opts.idx || 0));
+      P.mode = opts.mode || window.Store.state.lastMode || "dictation";
+      var m = Practice.modeById(P.mode);
+      P.level = opts.level || (m.levels[0] && m.levels[0].id) || "advanced";
+      if (!m.levels.some(function (l) { return l.id === P.level; })) P.level = m.levels[0].id;
+      P.stage = 0;
+
+      /* 按档位把整课拆成单元序列，定位到点进来的那句的第一个单元 */
+      P.units = (P.mode === "dictation") ? buildUnits() : [];
+      P.unit = (P.mode === "dictation") ? firstUnitOfSentence(P.idx) : 0;
+
+      P.open = true;
+      $("practice").hidden = false;
+      document.body.classList.add("in-practice");
+      document.body.style.overflow = "hidden";
+
+      window.Store.set("lastCourse", P.course.id);
+      window.Store.set("lastMode", P.mode);
+
+      /* 绑定空白点击收起键盘（只绑一次） */
+      bindBlankTap();
+
+      /* 先停掉所有旧声音，避免叠加 */
+      if (window.Speech) { try { window.Speech.stop(); } catch (e) {} }
+
+      render();
+      startTimer();
+      /* 键盘随阶段自动切换：整句阶段用内置键盘，单词/词组阶段用系统输入框 */
+      primeSpeech();               /* 手势内先唤醒语音引擎 */
+      window.Speech.resume && window.Speech.resume();  /* 进入练习，解除静音锁确保自动播放正常 */
+      if (P.mode === "dictation") playCurrent(true);   /* 听写：立即播放当前单元 */
+      else playStage();                                /* 其它模式：播放整句 */
+      window.Sfx.unlock();
+    },
+
+    close: function () {
+      P.open = false;
+      /* 退出练习：解锁键盘并隐藏 */
+      if (window.VKeyboard) {
+        window.VKeyboard.setLocked(false);
+        window.VKeyboard.hide();
+      }
+      $("practice").hidden = true;
+      document.body.classList.remove("in-practice");
+      document.body.style.overflow = "";
+      stopTimer();
+      /* 彻底停止所有声音：连停两次 + 延后再停一次，防止排队中的音频漏网 */
+      if (window.Speech) {
+        try { window.Speech.stop(); } catch (e) {}
+        try { window.Speech.stop(); } catch (e) {}
+        setTimeout(function () { try { window.Speech.stop(); } catch (e) {} }, 100);
+        setTimeout(function () { try { window.Speech.stop(); } catch (e) {} }, 300);
+      }
+      if (window.UI) window.UI.refreshHome();
+    },
+
+    next: next,
+    prev: prev,
+    goto: goto,
+    retry: retryUnit,
+
+    replay: function () {
+      if (!P.sentence) return;
+      /* 一次点击 = 停掉当前声音，朗读当前单元 */
+      window.Speech.stop();
+      window.Speech.resume();  /* 用户主动点击，解除静音锁 */
+      if (P.mode === "dictation") playCurrent(true);
+      else playStage();
+    },
+
+    /* 逐词朗读：把当前句子按单词一个个读出来 */
+    speakWords: function () {
+      if (!P.sentence) return;
+      window.Speech.stop();
+      window.Speech.resume && window.Speech.resume();
+      var words = P.tokens.map(function (t) { return t.core; }).filter(Boolean);
+      if (words.length) window.Speech.speakSequence(words, 0.9);
+      else playStage();
+    },
+
+    toggleGrammar: function () {
+      var on = !window.Store.state.settings.showGrammar;
+      window.Store.set("settings.showGrammar", on);
+      renderGrammar();
+      $("btnGrammarToggle").classList.toggle("is-on", on);
+      sfx(true);
+    },
+
+    reveal: function () {
+      if (!P.sentence) return;
+      P.revealed = true;
+      if (P.mode === "dictation") {
+        var u = curUnit();
+        if (u && u.kind === "sentence") {
+          P.slots.forEach(function (s, i) {
+            if (!s.right) { s.typed = P.tokens[i].core; s.wrong = false; }
+          });
+        } else if (u) {
+          P.unitTyped = u.text;
+        }
+        paintUnit();
+      } else if (P.mode === "blank") {
+        P.blanks.forEach(function (b) {
+          b.el.value = b.core;
+          b.el.classList.add("is-right");
+          b.el.classList.remove("is-wrong");
+        });
+      } else if (P.mode === "chunks") {
+        P.answer = P.bankOrder.slice().sort(function (a, b) { return a.order - b.order; });
+        P.bank = [];
+        paintChunks();
+        $("chunkAnswer").classList.add("is-right");
+      } else if (P.mode === "typing") {
+        $("typingWord").textContent = P.typingWords[P.typingIdx] || "";
+      }
+      showReveal();
+      window.Store.markDone(P.course.id, P.idx, false, P.mode);
+      setFeedback(false, "已显示答案，再听一遍试试");
+    },
+
+    setImage: function (src) {
+      if (!P.course) return;
+      window.Store.setImage(P.course.id, P.idx, src);
+      renderImage();
+    },
+
+    currentKey: function () {
+      return P.course ? window.Store.imageKey(P.course.id, P.idx) : "";
+    },
+
+    master: function () {
+      window.Store.markMastered(P.course.id, P.idx);
+      toast("已标记掌握 +2 金币");
+      next();
+    },
+
+    /* 收藏 / 取消收藏 */
+    toggleFav: function () { toggleFavorite(); },
+
+    lookupCurrent: function () {
+      if (!P.sentence) return;
+      var w = P.tokens[P.active] ? P.tokens[P.active].core : P.tokens[0].core;
+      if (window.UI) window.UI.showWord(w, P.sentence, P.slotEls[P.active]);
+    },
+
+    askTutor: function () {
+      if (window.UI) window.UI.openTutor(P.sentence);
+    },
+
+    isTouch: function () { return isTouch; },
+
+    initMobile: function () {
+      var t = document.getElementById("hiddenTyper");
+      if (!t) return;
+
+      t.addEventListener("input", function () {
+        var v = t.value;
+        t.value = "";
+        if (!P.open || P.mode !== "dictation") return;
+        for (var i = 0; i < v.length; i++) {
+          var ch = v[i];
+          if (ch === " ") commitUnit(false);
+          else if (/[A-Za-z'’\-]/.test(ch)) typeChar(ch);
+        }
+      });
+
+      t.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          if (P.unitDone) next(); else commitUnit(true);
+        } else if (e.key === "Backspace") {
+          e.preventDefault();
+          backspaceOne();
+        }
+      });
+
+      /* click 比 pointerdown 更可靠：iOS 会在 touchend 之后才允许 focus 生效 */
+      var stage = document.getElementById("pStage");
+      if (stage) {
+        stage.addEventListener("click", function (e) {
+          if (e.target.closest("button") || e.target.closest("input")) return;
+          focusTyper();
+        });
+        stage.addEventListener("touchend", function (e) {
+          if (e.target.closest("button") || e.target.closest("input")) return;
+          focusTyper();
+        });
+      }
+    },
+
+    current: function () { return P; },
+
+    sentenceList: function () {
+      return (P.course && P.course.sentences) || [];
+    },
+
+    /* 全局键盘 */
+    /* 内置虚拟键盘调用：与物理键盘走完全相同的输入逻辑 */
+    keyInput: function (key) {
+      if (!P.open) return;
+      dictKey({ key: key, preventDefault: function () {} });
+    },
+
+    onKey: function (e) {
+      if (!P.open) return false;
+      var tag = (document.activeElement && document.activeElement.tagName) || "";
+      var inInput = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+
+      if (e.ctrlKey || e.metaKey) {
+        if (e.key === "'") { e.preventDefault(); Practice.replay(); return true; }
+        if (e.key === "ArrowUp") { e.preventDefault(); Practice.lookupCurrent(); return true; }
+        if (e.key === "ArrowDown") { e.preventDefault(); Practice.reveal(); return true; }
+        if (e.key.toLowerCase() === "m") { e.preventDefault(); Practice.master(); return true; }
+        if (e.key.toLowerCase() === "g") { e.preventDefault(); Practice.toggleGrammar(); return true; }
+        return false;
+      }
+
+      if (e.key === "Escape") {
+        if (!document.querySelector(".mask:not([hidden])")) { Practice.close(); return true; }
+        return false;
+      }
+
+      if (P.mode === "dictation" && !inInput) {
+        dictKey(e);
+        return true;
+      }
+      return false;
+    }
+  };
+
+  window.Practice = Practice;
+})();

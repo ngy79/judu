@@ -1,0 +1,1414 @@
+/* ===========================================================
+   句读 · ui — 外壳、首页、生词本、统计、弹窗、生词卡、助教
+   =========================================================== */
+
+(function () {
+  function $(id) { return document.getElementById(id); }
+  function q(sel, root) { return (root || document).querySelector(sel); }
+  function qa(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+  function S() { return window.Store.state.settings; }
+
+  var toastTimer = null;
+  var currentWord = null;
+  var currentSentence = null;
+  var tutorSentence = null;
+  var courseFilter = "all";
+  var detailCourse = null;
+
+  /* ===========================================================
+     toast
+     =========================================================== */
+  function toast(msg, icon) {
+    var t = $("toast");
+    t.innerHTML = '<svg><use href="#' + (icon || "i-check") + '"/></svg><span>' + msg + "</span>";
+    t.classList.add("is-on");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove("is-on"); }, 2200);
+  }
+
+  /* ===========================================================
+     mask
+     =========================================================== */
+  function openMask(id) {
+    var m = $(id);
+    if (!m) return;
+    m.hidden = false;
+    document.body.style.overflow = "hidden";
+  }
+  function closeMask(id) {
+    var m = $(id);
+    if (!m) return;
+    m.hidden = true;
+    if (!$("practice") || $("practice").hidden) document.body.style.overflow = "";
+    /* 弹窗关闭 = 结束当前朗读：立即停掉正在播放的英语音频 */
+    if (window.Speech) { try { window.Speech.stop(); } catch (e) {} }
+  }
+
+  /* ===========================================================
+     路由
+     =========================================================== */
+  function go(view, navKey, focus) {
+    /* 路由切换 = 离开当前页面：先掐断正在播放的声音，避免后台继续响 */
+    if (window.Speech) { try { window.Speech.stop(); } catch (e) {} }
+    qa(".view").forEach(function (v) { v.classList.remove("is-active"); });
+    var v = $("view-" + view);
+    if (v) v.classList.add("is-active");
+
+    /* 只高亮被点的那一项：句子库/课程商城/文章跟打 都落在首页，
+       但它们各自的 nav 标识不同，不能再按 data-view 判断 */
+    var activeKey = navKey || view;
+    qa(".nav-item").forEach(function (b) {
+      b.classList.toggle("is-active", b.dataset.nav === activeKey);
+    });
+    /* 底部导航高亮 */
+    qa("#tabbar .tab").forEach(function (b) {
+      b.classList.toggle("is-on", b.dataset.tab === view);
+    });
+
+    if (view === "notebook") renderNotebook();
+    if (view === "stats") renderStats();
+    if (view === "phonetics") renderPhonetics();
+    if (view === "sentences") renderSentences();
+    if (view === "courses") { renderCourseChips(); renderCourses(); }
+    if (view === "words") renderWordBook();
+    if (view === "me") renderMe();
+    if (view === "home" && homeDirty) refreshHome(true);
+
+    /* 定位 */
+    if (view === "home") {
+      setCourseFilter("all");
+      scrollTop();
+    } else if (view === "courses") {
+      setCourseFilter(focus === "article" ? "article" : "all");
+      renderCourses();
+      scrollTop();
+    } else {
+      scrollTop();
+    }
+  }
+
+  function scrollBox() { return q(".views"); }
+
+  function scrollTop() {
+    var box = scrollBox();
+    if (box) box.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function scrollSection(id) {
+    var el = $(id);
+    var box = scrollBox();
+    if (!el || !box) return;
+    var top = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - 12;
+    box.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+  }
+
+  /* ===========================================================
+     首页
+     =========================================================== */
+  function renderCourses() {
+    var host = $("courseGrid");
+    host.innerHTML = "";
+    var all = window.Store.courses();
+    var cats = catList().filter(function (cat) {
+      return all.some(function (c) { return catOf(c) === cat.id; });
+    });
+
+    var show = courseFilter === "all" ? cats : cats.filter(function (c) { return c.id === courseFilter; });
+
+    show.forEach(function (cat) {
+      var list = all.filter(function (c) { return catOf(c) === cat.id; });
+      if (!list.length) return;
+
+      var block = document.createElement("div");
+      block.className = "cat-block";
+
+      var head = document.createElement("div");
+      head.className = "cat-head";
+      head.innerHTML =
+        "<div><h3>" + esc(cat.name) + "</h3><p>" + esc(cat.desc || "") + "</p></div>" +
+        '<span class="cat-count">' + list.length + " 门课 · " + sumSentences(list) + " 句</span>";
+      block.appendChild(head);
+
+      var grid = document.createElement("div");
+      grid.className = "course-grid";
+      list.forEach(function (c) { grid.appendChild(courseCard(c)); });
+      block.appendChild(grid);
+
+      host.appendChild(block);
+    });
+
+    if (!host.children.length) {
+      host.innerHTML = '<div class="empty">这个分类下还没有课程</div>';
+    }
+  }
+
+  function sumSentences(list) {
+    return list.reduce(function (a, c) { return a + (c.sentences || []).length; }, 0);
+  }
+
+  function catList() {
+    var out = ((window.SEED && window.SEED.categories) || []).slice();
+    out.push({ id: "mine", name: "我的导入", desc: "自己导入的课本、词表或整篇文章" });
+    return out;
+  }
+
+  function catOf(c) { return c.category || "mine"; }
+
+  function courseCard(c) {
+    var p = window.Store.progressOf(c.id);
+    var total = (c.sentences || []).length;
+    var done = (p.done || []).length;
+    var pct = total ? Math.round(done / total * 100) : 0;
+
+    var card = document.createElement("button");
+    card.className = "course-card";
+    card.innerHTML =
+      '<div class="course-thumb">' +
+        '<span class="ct-tag">' + esc(c.tag || "课程") + "</span>" +
+        '<em class="ct-lv">' + levelName(c.level) + "</em>" +
+      "</div>" +
+      "<h4>" + esc(c.title) + "</h4>" +
+      "<p>" + esc(c.subtitle || "") + "</p>" +
+      '<div class="course-meta">' +
+        "<span>" + total + " 句</span><i class=\"dotsep\"></i>" +
+        "<span>" + (c.outline && c.outline.length ? c.outline.length + " 节大纲" : levelName(c.level)) + "</span>" +
+        '<div class="course-prog"><div class="track"><i style="width:' + pct + '%"></i></div><b>' + pct + "%</b></div>" +
+      "</div>";
+
+    var thumb = q(".course-thumb", card);
+    if (window.Scenery && c.scene) thumb.style.backgroundImage = window.Scenery.cssUrl(c.scene, c.palette);
+    else if (c.cover) thumb.style.background = c.cover;
+
+    card.addEventListener("click", function () { openCourse(c.id); });
+    return card;
+  }
+
+  function renderCourseChips() {
+    var host = $("courseFilter");
+    if (!host) return;
+    var all = window.Store.courses();
+    host.innerHTML = "";
+
+    var chips = [{ id: "all", name: "全部" }].concat(catList().filter(function (cat) {
+      return all.some(function (c) { return catOf(c) === cat.id; });
+    }));
+
+    chips.forEach(function (cat) {
+      var b = document.createElement("button");
+      b.className = "seg-item" + (cat.id === courseFilter ? " is-on" : "");
+      b.textContent = cat.name;
+      b.addEventListener("click", function () { setCourseFilter(cat.id); });
+      host.appendChild(b);
+    });
+  }
+
+  function setCourseFilter(id) {
+    courseFilter = id;
+    renderCourseChips();
+    renderCourses();
+  }
+
+  /* ===========================================================
+     句子库
+     =========================================================== */
+  var libQuery = "";
+  var libExpanded = {};
+  var LIB_PAGE = 8;
+
+  function renderSentences() {
+    var host = $("libList");
+    if (!host) return;
+    host.innerHTML = "";
+
+    var kw = libQuery.trim().toLowerCase();
+    var courses = window.Store.courses();
+    var total = 0;
+
+    courses.forEach(function (c) {
+      var rows = (c.sentences || []).map(function (s, i) { return { s: s, i: i }; })
+        .filter(function (o) {
+          if (!kw) return true;
+          return (o.s.en || "").toLowerCase().indexOf(kw) > -1 || (o.s.zh || "").indexOf(kw) > -1;
+        });
+      if (!rows.length) return;
+      total += rows.length;
+
+      var prog = window.Store.progressOf(c.id);
+      var doneSet = {};
+      (prog.done || []).forEach(function (i) { doneSet[i] = 1; });
+
+      var g = document.createElement("div");
+      g.className = "lib-group";
+
+      var head = document.createElement("div");
+      head.className = "lib-head";
+      head.innerHTML = '<span class="lib-dot" data-pal="' + esc(c.palette || "mint") + '"></span>' +
+        "<b>" + esc(c.title) + "</b><small>" + rows.length + " 句</small>";
+      g.appendChild(head);
+
+      /* 长课程先折起来，手机上不至于一屏滚不完；搜索时全部展开 */
+      var open = !!libExpanded[c.id] || !!kw;
+      var limit = open ? rows.length : Math.min(LIB_PAGE, rows.length);
+
+      var box = document.createElement("div");
+      box.className = "lib-rows";
+      rows.slice(0, limit).forEach(function (o) {
+        var done = !!doneSet[o.i];
+        var b = document.createElement("button");
+        b.className = "lib-row" + (done ? " is-done" : "");
+        b.innerHTML =
+          '<span class="lib-idx">' + (done ? "✓" : o.i + 1) + "</span>" +
+          '<span class="lib-main"><b>' + esc(o.s.en) + "</b><small>" + esc(o.s.zh || "") + "</small></span>" +
+          '<span class="lib-go"><svg><use href="#i-play"/></svg></span>';
+        b.addEventListener("click", function () {
+          window.Practice.open({
+            courseId: c.id, idx: o.i,
+            mode: window.Store.state.lastMode
+          });
+        });
+        box.appendChild(b);
+      });
+      g.appendChild(box);
+
+      if (rows.length > limit) {
+        var more = document.createElement("button");
+        more.className = "lib-more";
+        more.innerHTML = "展开其余 " + (rows.length - limit) + " 句 <svg><use href=\"#i-down\"/></svg>";
+        more.addEventListener("click", function () {
+          libExpanded[c.id] = true;
+          renderSentences();
+        });
+        g.appendChild(more);
+      } else if (open && rows.length > LIB_PAGE) {
+        var less = document.createElement("button");
+        less.className = "lib-more is-less";
+        less.innerHTML = "收起";
+        less.addEventListener("click", function () {
+          delete libExpanded[c.id];
+          renderSentences();
+        });
+        g.appendChild(less);
+      }
+
+      host.appendChild(g);
+    });
+
+    if (!host.children.length) {
+      host.innerHTML = '<div class="empty"><svg><use href="#i-book"/></svg><div>' +
+        (kw ? "没有匹配「" + esc(libQuery) + "」的句子" : "还没有句子") + "</div></div>";
+      return;
+    }
+
+    var meta = document.createElement("div");
+    meta.className = "lib-meta";
+    meta.textContent = "共 " + total + " 句" + (kw ? "（匹配「" + libQuery + "」）" : "");
+    host.insertBefore(meta, host.firstChild);
+  }
+
+  /* ---------- 课程详情：简介 + 大纲 ---------- */
+  function openCourse(courseId) {
+    var c = window.Store.course(courseId);
+    if (!c) return;
+    detailCourse = c;
+
+    var p = window.Store.progressOf(c.id);
+    var total = (c.sentences || []).length;
+    var done = (p.done || []).length;
+
+    $("mcCover").innerHTML = window.Scenery
+      ? window.Scenery.render(c.scene, c.palette)
+      : "";
+    $("mcTitle").textContent = c.title;
+    $("mcSub").textContent = c.subtitle || "";
+
+    var catName = (catList().filter(function (x) { return x.id === catOf(c); })[0] || {}).name || "课程";
+    $("mcMeta").innerHTML =
+      '<span class="mc-pill">' + esc(catName) + "</span>" +
+      '<span class="mc-pill">' + levelName(c.level) + "</span>" +
+      '<span class="mc-pill">' + total + " 句</span>" +
+      '<span class="mc-pill mc-pill-soft">已练 ' + done + " / " + total + "</span>";
+
+    $("mcIntro").textContent = c.intro || c.subtitle || "这门课还没有写简介。";
+
+    var ol = $("mcOutline");
+    ol.innerHTML = "";
+    if (c.outline && c.outline.length) {
+      c.outline.forEach(function (o, i) {
+        var n = Math.max(0, (o.to || 0) - (o.from || 0));
+        var row = document.createElement("button");
+        row.className = "mc-ol-row";
+        row.innerHTML =
+          '<span class="mc-ol-num">' + String(i + 1).padStart(2, "0") + "</span>" +
+          '<span class="mc-ol-main"><b>' + esc(o.title) + "</b><small>" + esc(o.desc || "") + "</small></span>" +
+          '<span class="mc-ol-range">' + n + " 句</span>" +
+          '<svg class="mc-ol-arrow"><use href="#i-right"/></svg>';
+        row.addEventListener("click", function () {
+          closeMask("maskCourse");
+          openModeModal(c.id, o.from || 0);
+        });
+        ol.appendChild(row);
+      });
+    } else {
+      ol.innerHTML = '<div class="mc-ol-empty">这门课还没有大纲，直接从头开始练吧。</div>';
+    }
+
+    $("mcGo").innerHTML = '<svg><use href="#i-play"/></svg>' + (done ? "继续练习" : "开始练习");
+    openMask("maskCourse");
+  }
+
+
+  function renderRecent() {
+    var host = $("recentList");
+    host.innerHTML = "";
+    var h = window.Store.state.history.slice(-6).reverse();
+    if (!h.length) {
+      host.innerHTML = '<div class="empty"><svg><use href="#i-book"/></svg><div>还没有练习记录，从上面挑一课开始吧</div></div>';
+      return;
+    }
+    h.forEach(function (item) {
+      var c = window.Store.course(item.courseId);
+      if (!c) return;
+      var row = document.createElement("button");
+      row.className = "recent-row";
+      row.innerHTML =
+        '<span class="recent-icon"><svg><use href="#i-play"/></svg></span>' +
+        '<span class="recent-main"><b>' + esc((c.sentences[item.idx] || {}).en || "") + "</b>" +
+        "<small>" + esc(c.title) + " · 第 " + (item.idx + 1) + " 句</small></span>" +
+        '<span class="recent-score">' + (item.correct ? "✓ 正确" : "已看答案") + "</span>";
+      row.addEventListener("click", function () {
+        window.Practice.open({ courseId: item.courseId, idx: item.idx, mode: window.Store.state.lastMode });
+      });
+      host.appendChild(row);
+    });
+  }
+
+  var homeDirty = false;
+
+  function refreshHome(force) {
+    var t = window.Store.totals();
+    var el;
+    if ((el = $("statSentences"))) el.textContent = t.attempts;
+    if ((el = $("statAccuracy"))) el.textContent = t.attempts ? t.accuracy + "%" : "—";
+    if ((el = $("statWords"))) el.textContent = t.words + t.sentencesSaved;
+    if ((el = $("todayCount"))) el.textContent = window.Store.todayCount();
+    if ((el = $("streakDays"))) el.textContent = Math.max(1, window.Store.streak());
+    if ((el = $("navCount"))) el.textContent = window.Store.state.notebook.length;
+    if ((el = $("coinNum"))) el.textContent = window.Store.state.coins;
+    if ((el = $("navSentences"))) {
+      var tt = 0;
+      window.Store.courses().forEach(function (c) { tt += (c.sentences || []).length; });
+      el.textContent = tt;
+    }
+
+    /* 首页仪表盘很轻，直接刷新；课程列表在进入「课程」页时重建 */
+    var homeView = $("view-home");
+    var visible = homeView && homeView.classList.contains("is-active");
+    var busy = window.Practice && window.Practice.state.open;
+
+    renderHomeDash();
+    renderMe();
+    renderWordSummary();
+
+    if (force || (visible && !busy)) {
+      renderRecent();
+      homeDirty = false;
+    } else {
+      homeDirty = true;
+    }
+
+    /* 预取「继续练习」那一句的音频，点进去就能立刻出声 */
+    try {
+      var lc = window.Store.state.lastCourse;
+      var lp = window.Store.progressOf(lc);
+      var lcc = window.Store.course(lc);
+      if (lcc && lcc.sentences && lcc.sentences.length && window.WebTTS && window.WebTTS.prefetch) {
+        var li = Math.min((lp.done || []).length, lcc.sentences.length - 1);
+        window.WebTTS.prefetch(lcc.sentences[Math.max(0, li)].en);
+      }
+    } catch (e) {}
+  }
+
+  /* ===========================================================
+     首页仪表盘 / 单词模块 / 我的
+     =========================================================== */
+  var recoOffset = 0;
+  var wordCache = null;
+  var wordStamp = "";
+  var curWord = null;
+
+  function todayNewWords() {
+    var start = new Date(); start.setHours(0, 0, 0, 0);
+    return window.Store.state.notebook.filter(function (n) {
+      return n.kind === "word" && (n.ts || 0) >= start.getTime();
+    }).length;
+  }
+
+  function renderHomeDash() {
+    var el;
+    var today = window.Store.todayCount();
+    var streak = Math.max(1, window.Store.streak());
+    var hour = new Date().getHours();
+    var greet = hour < 11 ? "早上好" : hour < 18 ? "下午好" : "晚上好";
+
+    if ((el = $("hmGreet"))) el.textContent = greet + "，学习者";
+    if ((el = $("hmStreak"))) {
+      el.textContent = "已连续学习 " + streak + " 天 · " +
+        (today ? "今天已练 " + today + " 句" : "今天还没开始，来一句");
+    }
+    if ((el = $("hmToday"))) el.textContent = today;
+    if ((el = $("hmNewWords"))) el.textContent = todayNewWords();
+
+    /* 今日目标 20 句的完成环 */
+    var pct = Math.min(100, Math.round(today / 20 * 100));
+    var arc = $("hmRingArc");
+    if (arc) arc.style.strokeDashoffset = (113.1 * (1 - pct / 100)).toFixed(1);
+    if ((el = $("hmRingPct"))) el.textContent = pct + "%";
+
+    /* 近 14 天热力图 */
+    var heat = $("hmHeat");
+    if (heat) {
+      heat.innerHTML = "";
+      window.Store.last14().forEach(function (d) {
+        var i = document.createElement("i");
+        var n = d.count;
+        i.className = n >= 10 ? "lv4" : n >= 5 ? "lv3" : n >= 2 ? "lv2" : n >= 1 ? "lv1" : "";
+        i.title = d.label + " · " + n + " 句";
+        heat.appendChild(i);
+      });
+    }
+
+    /* 继续学习卡片 */
+    var c = window.Store.course(window.Store.state.lastCourse);
+    if (c) {
+      var p = window.Store.progressOf(c.id);
+      var done = (p.done || []).length;
+      var total = (c.sentences || []).length;
+      if ((el = $("hmcCover"))) {
+        var no = window.Store.courses().map(function (x) { return x.id; }).indexOf(c.id) + 1;
+        el.textContent = (no < 10 ? "0" : "") + no;
+      }
+      if ((el = $("hmcTitle"))) el.textContent = c.title;
+      if ((el = $("hmcMeta"))) el.textContent = (c.book || "课程") + " · 已学 " + done + "/" + total;
+      if ((el = $("hmcBar"))) el.style.width = Math.min(100, total ? done / total * 100 : 0) + "%";
+    }
+
+    renderRecos();
+  }
+
+  function renderRecos() {
+    var host = $("hmRecos");
+    if (!host) return;
+    var all = window.Store.courses();
+    var last = window.Store.state.lastCourse;
+    var pool = all.filter(function (c) { return c.id !== last; });
+    if (!pool.length) pool = all;
+    host.innerHTML = "";
+    var n = Math.min(6, pool.length);
+    for (var i = 0; i < n; i++) {
+      var c = pool[(i + recoOffset) % pool.length];
+      var cat = (catList().filter(function (x) { return x.id === catOf(c); })[0] || {}).name || "课程";
+      var b = document.createElement("button");
+      b.className = "reco-card";
+      b.innerHTML =
+        '<span class="reco-tag">' + esc(cat) + "</span>" +
+        '<span class="reco-t">' + esc(c.title) + "</span>" +
+        '<span class="reco-m">' + (c.sentences || []).length + " 句 · " + esc(levelName(c.level)) + "</span>";
+      b.addEventListener("click", function (cid) {
+        return function () { openCourse(cid); };
+      }(c.id));
+      host.appendChild(b);
+    }
+  }
+
+  /* 把全部课程句子里的词整理成词库（课程数/句数变了就重建缓存） */
+  function wordsList() {
+    var courses = window.Store.courses();
+    var stamp = courses.length + ":";
+    courses.forEach(function (c) { stamp += (c.sentences || []).length + ","; });
+    if (wordCache && stamp === wordStamp) return wordCache;
+
+    var map = {}, list = [];
+    courses.forEach(function (c) {
+      (c.sentences || []).forEach(function (s, idx) {
+        String(s.en || "").split(/\s+/).forEach(function (raw) {
+          var core = raw.replace(/^[^A-Za-z']+/, "").replace(/[^A-Za-z']+$/, "").toLowerCase();
+          if (!core || core.length < 2) return;
+          var d = window.Dict.lookup(core);
+          if (!d || !d.zh) return;
+          var w = d.form || core;
+          if (!map[w]) {
+            map[w] = {
+              word: w, ipa: d.ipa || "", pos: d.pos || "", zh: d.zh || "",
+              count: 0, examples: []
+            };
+            list.push(map[w]);
+          }
+          map[w].count++;
+          if (map[w].examples.length < 2) {
+            map[w].examples.push({ en: s.en, zh: s.zh, courseId: c.id, idx: idx, courseTitle: c.title });
+          }
+        });
+      });
+    });
+    list.sort(function (a, b) { return a.word.localeCompare(b.word); });
+    wordCache = list;
+    wordStamp = stamp;
+    return list;
+  }
+
+  function savedWordSet() {
+    var m = {};
+    window.Store.state.notebook.forEach(function (n) {
+      if (n.kind === "word") m[String(n.word).toLowerCase()] = n;
+    });
+    return m;
+  }
+
+  function renderWordSummary() {
+    var list = wordsList();
+    var saved = savedWordSet();
+    var nb = window.Store.state.notebook;
+    if ($("wdTotal")) $("wdTotal").textContent = list.length;
+    if ($("wdSub")) $("wdSub").textContent = "已收藏 " + Object.keys(saved).length + " · 今天新词 " + todayNewWords();
+    if ($("meNbCount")) $("meNbCount").textContent = nb.length;
+  }
+
+  function renderWordBook() {
+    var host = $("wordList");
+    if (!host) return;
+    renderWordSummary();
+    var q = ($("wordSearch") ? $("wordSearch").value : "").trim().toLowerCase();
+    var saved = savedWordSet();
+    var shown = wordsList().filter(function (w) {
+      return !q || w.word.indexOf(q) > -1 || String(w.zh).indexOf(q) > -1 || String(w.ipa).toLowerCase().indexOf(q) > -1;
+    });
+    host.innerHTML = "";
+    if (!shown.length) {
+      host.innerHTML = '<div class="wd-empty">没有找到这个词，换个关键词试试</div>';
+      return;
+    }
+    var letter = "";
+    shown.forEach(function (w) {
+      var l = w.word.charAt(0).toUpperCase();
+      if (l !== letter) {
+        letter = l;
+        var h = document.createElement("div");
+        h.className = "wd-letter";
+        h.textContent = l;
+        host.appendChild(h);
+      }
+      var row = document.createElement("button");
+      row.className = "wd-row";
+      row.innerHTML =
+        '<span class="wd-row-main"><b>' + esc(w.word) + "</b>" +
+        (w.ipa ? "<em>" + esc(w.ipa) + "</em>" : "") +
+        "<p>" + esc((w.pos ? w.pos + " " : "") + w.zh) + "</p></span>" +
+        (saved[w.word.toLowerCase()] ? '<span class="wd-saved">已收藏</span>' : "") +
+        '<svg><use href="#i-right"/></svg>';
+      row.addEventListener("click", function () { openWordDetail(w); });
+      host.appendChild(row);
+    });
+  }
+
+  function openWordDetail(w) {
+    curWord = w;
+    $("wddWord").textContent = w.word;
+    $("wddIpa").innerHTML = esc(w.ipa || "") + (w.pos ? "<em>" + esc(w.pos) + "</em>" : "");
+    $("wddMean").textContent = w.zh || "本地词典暂未收录";
+    var ex = $("wddEx");
+    ex.innerHTML = "";
+    (w.examples || []).forEach(function (e) {
+      var div = document.createElement("div");
+      div.className = "wd-ex";
+      var re = new RegExp("\\b(" + w.word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")\\b", "i");
+      div.innerHTML = "<b>" + esc(e.en).replace(re, "<em>$1</em>") + "</b>" +
+        "<span>" + esc(e.zh || "") + "</span>";
+      ex.appendChild(div);
+    });
+    if (!ex.children.length) ex.innerHTML = '<p class="wd-empty">暂时没有例句</p>';
+    $("wddSrc").textContent = "在课程句子里出现 " + w.count + " 次";
+    var saved = !!savedWordSet()[w.word.toLowerCase()];
+    $("wddSave").textContent = saved ? "已在生词本" : "加入生词本";
+    $("wddSave").classList.toggle("is-on", saved);
+    $("wddPractice").disabled = !(w.examples && w.examples.length);
+    openMask("maskWordDetail");
+  }
+
+  function toggleWordSave() {
+    if (!curWord) return;
+    var saved = savedWordSet()[curWord.word.toLowerCase()];
+    if (saved) {
+      window.Store.removeNotebook(saved.id);
+    } else {
+      window.Store.addWord({ word: curWord.word, ipa: curWord.ipa, pos: curWord.pos, zh: curWord.zh, src: "课程词库" });
+    }
+    var now = !!savedWordSet()[curWord.word.toLowerCase()];
+    $("wddSave").textContent = now ? "已在生词本" : "加入生词本";
+    $("wddSave").classList.toggle("is-on", now);
+    renderWordBook();
+    refreshHome();
+  }
+
+  function practiceCurWord() {
+    if (!curWord || !curWord.examples || !curWord.examples.length) return;
+    var e = curWord.examples[0];
+    closeMask("maskWordDetail");
+    window.Practice.open({ courseId: e.courseId, idx: e.idx, mode: "dictation" });
+  }
+
+  function renderMe() {
+    var t = window.Store.totals();
+    var el;
+    if ((el = $("meSentences"))) el.textContent = t.attempts;
+    if ((el = $("meAcc"))) el.textContent = t.attempts ? t.accuracy + "%" : "—";
+    if ((el = $("meWords"))) el.textContent = window.Store.state.notebook.length;
+    if ((el = $("meSub"))) el.textContent = "本地账户 · 已坚持 " + Math.max(1, window.Store.streak()) + " 天";
+  }
+
+  function levelName(l) {
+    return { beginner: "初级", intermediate: "中级", advanced: "高级" }[l] || "综合";
+  }
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
+    });
+  }
+
+  /* ===========================================================
+     模式选择弹窗
+     =========================================================== */
+  var pickMode = "dictation";
+  var pickLevel = "advanced";
+  var pickCourse = null;
+  var pickIdx = 0;
+
+  function modePreview(modeId) {
+    var spk = '<div class="pv-spk"><svg><use href="#i-volume"/></svg></div>';
+    var zh = '<div class="pv-zh">我去看戏了。</div>';
+    var ck = '<div class="pv-ck"><svg><use href="#i-check"/></svg></div>';
+    var top = '<div class="pv-top">' + spk + zh + ck + "</div>";
+    var dict = {
+      dictation:
+        top +
+        '<div class="pv-en"><span>I</span><span>went</span><span>to</span><span>the</span><span>theatre</span></div>',
+      chunks:
+        top +
+        '<div class="pv-en"><span>I went</span><span>to the</span><span>theatre</span></div>',
+      blank:
+        top +
+        '<div class="pv-line">I <i class="pv-blank"></i> to <i class="pv-blank"></i> theatre.</div>',
+      read:
+        top +
+        '<div class="pv-line">I went to the theatre.<i class="pv-caret"></i></div>',
+      typing:
+        top +
+        '<div class="pv-dots">t·h·e·a·t·r·e</div>'
+    };
+    return dict[modeId] || dict.dictation;
+  }
+
+  function renderModeModal() {
+    var list = $("modeList");
+    list.innerHTML = "";
+    window.Practice.MODES.forEach(function (m) {
+      var b = document.createElement("button");
+      b.className = "mode-item" + (m.id === pickMode ? " is-on" : "");
+      b.innerHTML = '<svg><use href="#' + (m.icon || "i-grid") + '"/></svg>' +
+        "<span>" + m.name + "</span>" +
+        (m.badge ? '<em class="mode-badge">' + m.badge + "</em>" : "");
+      b.addEventListener("click", function () {
+        pickMode = m.id;
+        var mm = window.Practice.modeById(m.id);
+        pickLevel = mm.levels[0].id;
+        renderModeModal();
+      });
+      list.appendChild(b);
+    });
+
+    var m = window.Practice.modeById(pickMode);
+    $("mdPreview").innerHTML = modePreview(m.id);
+    $("mdDesc").textContent = m.desc;
+
+    var lv = $("mdLevels");
+    lv.innerHTML = "";
+    if (!m.levels.some(function (x) { return x.id === pickLevel; })) pickLevel = m.levels[0].id;
+    m.levels.forEach(function (l) {
+      var b = document.createElement("button");
+      b.className = "lvl" + (l.id === pickLevel ? " is-on" : "");
+      b.innerHTML = "<b>" + l.b + "</b><span>" + l.s + "</span>";
+      b.addEventListener("click", function () {
+        pickLevel = l.id;
+        qa(".lvl", lv).forEach(function (x) { x.classList.remove("is-on"); });
+        b.classList.add("is-on");
+        $("mdLevelDesc").textContent = l.d;
+      });
+      lv.appendChild(b);
+    });
+
+    var cur = m.levels.filter(function (x) { return x.id === pickLevel; })[0] || m.levels[0];
+    $("mdLevelDesc").textContent = cur.d;
+  }
+
+  function openModeModal(courseId, idx) {
+    pickCourse = courseId || window.Store.state.lastCourse || "c1";
+    pickIdx = idx || 0;
+    pickMode = window.Store.state.lastMode || "dictation";
+    var m = window.Practice.modeById(pickMode);
+    pickLevel = m.levels[0].id;
+    renderModeModal();
+    openMask("maskMode");
+  }
+
+  /* ===========================================================
+     音标专题
+     =========================================================== */
+  var phAccent = "us";
+  var phFilter = "all";
+
+  function phWord(word, hi) {
+    return window.Phonetics.split(word, hi).map(function (seg) {
+      return seg.on ? "<em>" + esc(seg.t) + "</em>" : esc(seg.t);
+    }).join("");
+  }
+
+  function visiblePhonemes() {
+    return window.Phonetics.items.filter(function (it) {
+      return phFilter === "all" || it.g === phFilter;
+    });
+  }
+
+  function renderPhonetics() {
+    var grid = $("phGrid");
+    if (!grid) return;
+    grid.innerHTML = "";
+
+    var items = visiblePhonemes();
+    var courseId = window.Phonetics.courseId(phAccent);
+
+    items.forEach(function (it) {
+      var idx = window.Phonetics.indexOf(it);
+      var sym = phAccent === "uk" ? it.uk : it.us;
+      var other = phAccent === "uk" ? it.us : it.uk;
+
+      var card = document.createElement("div");
+      card.className = "ph-card";
+      card.innerHTML =
+        '<div class="ph-top">' +
+          '<b class="ph-sym">' + esc(sym) + "</b>" +
+          '<div class="ph-side"><span class="ph-zh">' + esc(it.zh) + "</span>" +
+          '<span class="ph-alt">' + (other === sym ? "英美同音" : "另一口音 " + esc(other)) + "</span></div>" +
+          '<button class="ph-play" title="听这个音"><svg><use href="#i-volume"/></svg></button>' +
+        "</div>" +
+        '<p class="ph-tip">' + esc(it.tip) + "</p>" +
+        '<div class="ph-words">' +
+          it.words.map(function (w, k) {
+            return '<button class="ph-word" data-i="' + k + '">' + phWord(w, it.hi[k]) + "</button>";
+          }).join("") +
+        "</div>" +
+        '<div class="ph-foot">' +
+          '<button class="ph-sent" title="朗读例句">' + esc(it.en) + "</button>" +
+          '<button class="ph-go"><svg><use href="#i-play"/></svg>听写</button>' +
+        "</div>";
+
+      q(".ph-play", card).addEventListener("click", function () {
+        window.Speech.resume && window.Speech.resume();
+        window.Speech.speakSequence(it.words, 0.82);
+      });
+      qa(".ph-word", card).forEach(function (b) {
+        b.addEventListener("click", function () {
+          window.Speech.resume && window.Speech.resume();
+          window.Speech.speakWord(it.words[+b.dataset.i]);
+        });
+      });
+      q(".ph-sent", card).addEventListener("click", function () {
+        window.Speech.resume && window.Speech.resume();
+        window.Speech.speak(it.en);
+      });
+      q(".ph-go", card).addEventListener("click", function () {
+        window.Practice.open({ courseId: courseId, idx: idx, mode: "dictation", level: "beginner" });
+      });
+
+      grid.appendChild(card);
+    });
+
+    if (!items.length) grid.innerHTML = '<div class="empty">这一组暂时没有音标</div>';
+  }
+
+  function playPhonemeGroup() {
+    var words = [];
+    visiblePhonemes().forEach(function (it) { words = words.concat(it.words); });
+    window.Speech.speakSequence(words, 0.8);
+  }
+
+  /* ===========================================================
+     生词本
+     =========================================================== */
+  var nbFilter = "all";
+
+  function renderNotebook() {
+    var host = $("notebookGrid");
+    host.innerHTML = "";
+    var list = window.Store.state.notebook.filter(function (n) {
+      return nbFilter === "all" || n.kind === nbFilter;
+    });
+
+    if (!list.length) {
+      host.innerHTML = '<div class="empty"><svg><use href="#i-notebook"/></svg><div>还没有收藏。练习时点任意单词，或按 Ctrl+↑ 就能收进来。</div></div>';
+      return;
+    }
+
+    list.forEach(function (n) {
+      var card = document.createElement("div");
+      card.className = "nb-card";
+      if (n.kind === "word") {
+        card.innerHTML =
+          '<span class="nb-kind">单词</span>' +
+          '<div class="nb-word">' + esc(n.word) + "</div>" +
+          '<div class="nb-ipa">' + esc(n.ipa || "") + "</div>" +
+          '<div class="nb-mean">' + esc((n.pos ? n.pos + " " : "") + n.zh) + "</div>" +
+          (n.src ? '<div class="nb-src">' + esc(n.src) + "</div>" : "") +
+          '<button class="nb-play" title="发音"><svg><use href="#i-volume"/></svg></button>' +
+          '<button class="nb-del" title="移除"><svg><use href="#i-trash"/></svg></button>';
+      } else {
+        card.innerHTML =
+          '<span class="nb-kind">句子</span>' +
+          '<div class="nb-en">' + esc(n.en) + "</div>" +
+          '<div class="nb-zh">' + esc(n.zh || "") + "</div>" +
+          (n.src ? '<div class="nb-src">' + esc(n.src) + "</div>" : "") +
+          '<button class="nb-play" title="朗读"><svg><use href="#i-volume"/></svg></button>' +
+          '<button class="nb-del" title="移除"><svg><use href="#i-trash"/></svg></button>';
+      }
+
+      var play = q(".nb-play", card);
+      if (play) play.addEventListener("click", function (e) {
+        e.stopPropagation();
+        if (n.kind === "word") window.Speech.speakWord(n.word);
+        else window.Speech.speak(n.en);
+      });
+
+      q(".nb-del", card).addEventListener("click", function (e) {
+        e.stopPropagation();
+        window.Store.removeNotebook(n.id);
+        renderNotebook();
+        refreshHome();
+        toast("已从生词本移除");
+      });
+
+      card.addEventListener("click", function () {
+        if (n.kind === "word") showWord(n.word, null);
+      });
+
+      host.appendChild(card);
+    });
+  }
+
+  /* ===========================================================
+     统计
+     =========================================================== */
+  function renderStats() {
+    var t = window.Store.totals();
+    var cards = [
+      { label: "累计练习", v: t.attempts, unit: "句" },
+      { label: "整句正确率", v: t.accuracy, unit: "%" },
+      { label: "已练句子", v: t.sentencesDone, unit: "/ " + t.totalSentences },
+      { label: "生词收藏", v: t.words, unit: "个" },
+      { label: "句子收藏", v: t.sentencesSaved, unit: "句" }
+    ];
+    var host = $("statCards");
+    host.innerHTML = "";
+    cards.forEach(function (c) {
+      var d = document.createElement("div");
+      d.className = "stat-card";
+      d.innerHTML = "<span>" + c.label + "</span><b>" + c.v + "<small>" + c.unit + "</small></b>";
+      host.appendChild(d);
+    });
+
+    var data = window.Store.last14();
+    var max = Math.max.apply(null, data.map(function (d) { return d.count; }).concat([1]));
+    var chart = $("barChart");
+    chart.innerHTML = "";
+    data.forEach(function (d) {
+      var col = document.createElement("div");
+      col.className = "bar-col" + (d.count ? "" : " is-zero");
+      var h = d.count ? Math.max(6, (d.count / max) * 100) : 2;
+      col.innerHTML = '<i style="height:0"></i><span>' + d.label + "</span>";
+      chart.appendChild(col);
+      setTimeout(function () {
+        q("i", col).style.height = h + "%";
+      }, 30);
+    });
+
+    var modes = window.Practice.MODES;
+    var counts = {};
+    window.Store.state.history.forEach(function (h) {
+      if (!h.mode) return;
+      counts[h.mode] = (counts[h.mode] || 0) + 1;
+    });
+    var totalMode = Object.keys(counts).reduce(function (a, k) { return a + counts[k]; }, 0) || 1;
+
+    var mb = $("modeBars");
+    mb.innerHTML = "";
+    modes.forEach(function (m) {
+      var n = counts[m.id] || 0;
+      var pct = Math.round(n / totalMode * 100);
+      var row = document.createElement("div");
+      row.className = "mode-bar";
+      row.innerHTML = "<span>" + m.name + '</span><div class="track"><i style="width:0"></i></div><b>' + pct + "%</b>";
+      mb.appendChild(row);
+      setTimeout(function () { q("i", row).style.width = pct + "%"; }, 40);
+    });
+  }
+
+  /* ===========================================================
+     生词卡
+     =========================================================== */
+  function showWord(raw, sentence, anchor) {
+    var d = window.Dict.describe(raw);
+    currentWord = { word: d.word, ipa: d.ipa, pos: d.pos, zh: d.zh, sentence: sentence };
+    currentSentence = sentence;
+
+    $("wpWord").textContent = d.word;
+    $("wpIpa").textContent = d.ipa || "";
+    $("wpMean").textContent = (d.pos ? d.pos + "  " : "") + d.zh;
+
+    var saved = window.Store.inNotebook("word", d.word);
+    var btn = $("wpSave");
+    btn.classList.toggle("is-saved", saved);
+    btn.innerHTML = saved
+      ? '<svg><use href="#i-check"/></svg>已收藏'
+      : '<svg><use href="#i-plus"/></svg>收藏';
+
+    var pop = $("wordPop");
+    pop.hidden = false;
+
+    var w = 250, h = pop.offsetHeight || 150;
+    var x, y;
+    if (anchor && anchor.getBoundingClientRect) {
+      var r = anchor.getBoundingClientRect();
+      x = r.left + r.width / 2 - w / 2;
+      y = r.bottom + 12;
+      if (y + h > window.innerHeight - 12) y = r.top - h - 12;
+    } else {
+      x = window.innerWidth / 2 - w / 2;
+      y = window.innerHeight / 2 - h / 2;
+    }
+    x = Math.max(12, Math.min(window.innerWidth - w - 12, x));
+    y = Math.max(12, y);
+    pop.style.left = x + "px";
+    pop.style.top = y + "px";
+
+    if (window.Store.state.settings.clickWordPlay) window.Speech.speakWord(d.word);
+  }
+
+  function hideWord() { $("wordPop").hidden = true; }
+
+  /* ===========================================================
+     助教
+     =========================================================== */
+  function addMsg(who, html) {
+    var box = $("tutorBody");
+    var m = document.createElement("div");
+    m.className = "msg" + (who === "me" ? " me" : "");
+    m.innerHTML =
+      '<div class="msg-avatar' + (who === "me" ? " me" : "") + '">' + (who === "me" ? "我" : "AI") + "</div>" +
+      '<div class="msg-bubble">' + html + "</div>";
+    box.appendChild(m);
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function openTutor(sentence) {
+    tutorSentence = sentence || (window.Practice.state.sentence) || null;
+    $("tutorBody").innerHTML = "";
+    if (!tutorSentence) {
+      addMsg("ai", "先选一句正在练的句子，我就能逐块讲给你听。");
+      openMask("maskTutor");
+      return;
+    }
+    $("tutorSub").textContent = tutorSentence.en;
+    window.Grammar.explain(tutorSentence).forEach(function (m, i) {
+      setTimeout(function () { addMsg("ai", m.html); }, i * 120);
+    });
+    openMask("maskTutor");
+  }
+
+  function askTutor(q) {
+    if (!q || !q.trim()) return;
+    addMsg("me", esc(q));
+    var a = window.Grammar.answer(q, tutorSentence || { en: "", zh: "", chunks: [] });
+    setTimeout(function () { addMsg("ai", a); }, 320);
+  }
+
+  /* ===========================================================
+     句子列表
+     =========================================================== */
+  function renderSentenceList() {
+    var host = $("sentenceList");
+    host.innerHTML = "";
+    var p = window.Practice.state;
+    if (!p.course) return;
+    var prog = window.Store.progressOf(p.course.id);
+
+    p.course.sentences.forEach(function (s, i) {
+      var row = document.createElement("button");
+      var done = (prog.done || []).indexOf(i) > -1;
+      row.className = "sl-row" + (i === p.idx ? " is-on" : "") + (done ? " is-done" : "");
+      row.innerHTML =
+        '<span class="sl-num">' + (done && i !== p.idx ? "✓" : i + 1) + "</span>" +
+        '<span class="sl-txt"><b>' + esc(s.en) + "</b><small>" + esc(s.zh || "") + "</small></span>";
+      row.addEventListener("click", function () { window.Practice.goto(i); });
+      host.appendChild(row);
+    });
+  }
+
+  /* ===========================================================
+     搜索
+     =========================================================== */
+  function doSearch(v) {
+    var kw = (v || "").trim().toLowerCase();
+    if (!kw) { renderCourses(); return; }
+    var hit = null;
+    window.Store.courses().forEach(function (c) {
+      (c.sentences || []).forEach(function (s, i) {
+        if (hit) return;
+        if ((s.en || "").toLowerCase().indexOf(kw) > -1 || (s.zh || "").indexOf(kw) > -1) {
+          hit = { courseId: c.id, idx: i };
+        }
+      });
+    });
+    if (hit) {
+      window.Practice.open({ courseId: hit.courseId, idx: hit.idx, mode: window.Store.state.lastMode });
+      $("globalSearch").value = "";
+    } else {
+      renderCourses();
+    }
+  }
+
+  /* ===========================================================
+     初始化
+     =========================================================== */
+  function init() {
+    /* 导航 */
+    document.addEventListener("click", function (e) {
+      var t = e.target.closest("[data-view]");
+      if (t && !t.closest(".modal")) {
+        if (window.Practice && window.Practice.state.open) window.Practice.close();
+        go(t.dataset.view, t.dataset.nav, t.dataset.focus);
+        closeNav();
+      }
+      var o = e.target.closest("[data-open]");
+      if (o && o.dataset.open === "settings") { openSettings(); closeNav(); }
+      var c = e.target.closest("[data-close]");
+      if (c) closeMask(c.dataset.close);
+    });
+
+    qa(".mask").forEach(function (m) {
+      m.addEventListener("click", function (e) {
+        if (e.target === m && m.id !== "maskSettings") closeMask(m.id);
+      });
+    });
+
+    /* 切到后台 / 离开页面：立刻停声，杜绝"后台还在响" */
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden && window.Speech) { try { window.Speech.stop(); } catch (e) {} }
+    });
+    window.addEventListener("pagehide", function () {
+      if (window.Speech) { try { window.Speech.stop(); } catch (e) {} }
+    });
+
+    /* 移动端抽屉导航 */
+    var navToggle = $("navToggle");
+    if (navToggle) navToggle.addEventListener("click", function () {
+      if (document.body.classList.contains("nav-open")) closeNav();
+      else openNav();
+    });
+    var scrim = $("navScrim");
+    if (scrim) scrim.addEventListener("click", closeNav);
+
+    /* 顶部搜索 */
+    var si = $("globalSearch");
+    si.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") doSearch(si.value);
+    });
+    si.addEventListener("input", function () { if (!si.value) renderCourses(); });
+
+    /* 句子库搜索 */
+    var ls = $("libSearch");
+    if (ls) ls.addEventListener("input", function () {
+      libQuery = ls.value;
+      renderSentences();
+    });
+
+    /* 课程分类筛选（chips 由 renderCourseChips 动态生成并各自绑定） */
+
+    /* 音标专题 */
+    qa("#phAccent .seg-item").forEach(function (b) {
+      b.addEventListener("click", function () {
+        phAccent = b.dataset.accent;
+        qa("#phAccent .seg-item").forEach(function (x) { x.classList.remove("is-on"); });
+        b.classList.add("is-on");
+        renderPhonetics();
+      });
+    });
+    qa("#phFilter .seg-item").forEach(function (b) {
+      b.addEventListener("click", function () {
+        phFilter = b.dataset.g;
+        qa("#phFilter .seg-item").forEach(function (x) { x.classList.remove("is-on"); });
+        b.classList.add("is-on");
+        renderPhonetics();
+      });
+    });
+    var phAll = $("phPlayAll");
+    if (phAll) phAll.addEventListener("click", playPhonemeGroup);
+    var phGo = $("phPractice");
+    if (phGo) phGo.addEventListener("click", function () {
+      var first = visiblePhonemes()[0];
+      var idx = first ? window.Phonetics.indexOf(first) : 0;
+      window.Practice.open({
+        courseId: window.Phonetics.courseId(phAccent),
+        idx: idx, mode: "dictation", level: "beginner"
+      });
+    });
+
+    /* 课程详情 */
+    var mcGoBtn = $("mcGo");
+    if (mcGoBtn) mcGoBtn.addEventListener("click", function () {
+      if (!detailCourse) return;
+      var p = window.Store.progressOf(detailCourse.id);
+      var total = (detailCourse.sentences || []).length;
+      var done = (p.done || []).length;
+      closeMask("maskCourse");
+      openModeModal(detailCourse.id, done && done < total ? done : 0);
+    });
+    var mcRestart = $("mcRestart");
+    if (mcRestart) mcRestart.addEventListener("click", function () {
+      if (!detailCourse) return;
+      closeMask("maskCourse");
+      openModeModal(detailCourse.id, 0);
+    });
+
+    /* 生词本筛选 */
+    qa("#notebookFilter .seg-item").forEach(function (b) {
+      b.addEventListener("click", function () {
+        nbFilter = b.dataset.kind;
+        qa("#notebookFilter .seg-item").forEach(function (x) { x.classList.remove("is-on"); });
+        b.classList.add("is-on");
+        renderNotebook();
+      });
+    });
+
+    /* 首页按钮 */
+    $("btnContinue").addEventListener("click", function () {
+      var last = window.Store.state.lastCourse;
+      var p = window.Store.progressOf(last);
+      var c = window.Store.course(last);
+      var idx = Math.min((p.done || []).length, (c.sentences || []).length - 1);
+      window.Practice.open({ courseId: last, idx: Math.max(0, idx), mode: window.Store.state.lastMode });
+    });
+    $("btnHeroPlay").addEventListener("click", function (e) {
+      e.stopPropagation();
+      var lc = window.Store.state.lastCourse;
+      var lp = window.Store.progressOf(lc);
+      var lcc = window.Store.course(lc);
+      var li = Math.min((lp.done || []).length, (lcc.sentences || []).length - 1);
+      var sent = (lcc.sentences || [])[Math.max(0, li)];
+      window.Speech.resume && window.Speech.resume();
+      if (sent) window.Speech.speak(sent.en);
+    });
+    $("hmContinueCard").addEventListener("click", function () {
+      var last = window.Store.state.lastCourse;
+      var p = window.Store.progressOf(last);
+      var c = window.Store.course(last);
+      var idx = Math.min((p.done || []).length, (c.sentences || []).length - 1);
+      window.Practice.open({ courseId: last, idx: Math.max(0, idx), mode: window.Store.state.lastMode });
+    });
+    $("hmSwap").addEventListener("click", function () {
+      recoOffset += 3;
+      renderRecos();
+    });
+
+    /* 单词模块 */
+    $("wordSearch").addEventListener("input", renderWordBook);
+    $("wddSpeak").addEventListener("click", function () {
+      if (curWord) { window.Speech.resume && window.Speech.resume(); window.Speech.speakWord(curWord.word); }
+    });
+    $("wddSave").addEventListener("click", toggleWordSave);
+    $("wddPractice").addEventListener("click", practiceCurWord);
+
+    /* 模式弹窗 */
+    $("btnStartPractice").addEventListener("click", function () {
+      closeMask("maskMode");
+      window.Practice.open({ courseId: pickCourse, idx: pickIdx, mode: pickMode, level: pickLevel });
+    });
+
+    /* 设置 */
+    qa(".set-nav-item").forEach(function (b) {
+      b.addEventListener("click", function () { window.Settings.switchTab(b.dataset.tab); });
+    });
+
+    /* 练习工具条 */
+    $("pBack").addEventListener("click", function () { window.Practice.close(); });
+    $("btnPrev").addEventListener("click", function () { window.Practice.prev(); });
+    $("btnNext").addEventListener("click", function () { window.Practice.next(); });
+    $("btnReplay").addEventListener("click", function () { window.Practice.replay(); });
+    $("btnStagePlay").addEventListener("click", function () { window.Practice.speakWords(); });
+    $("btnWordLook").addEventListener("click", function () { window.Practice.lookupCurrent(); });
+    $("btnGrammarToggle").addEventListener("click", function () { window.Practice.toggleGrammar(); });
+    $("btnReveal").addEventListener("click", function () { window.Practice.reveal(); });
+    $("btnMaster").addEventListener("click", function () {
+      closeMask("maskPracticeMenu");
+      window.Practice.master();
+    });
+    $("pMenuBtn").addEventListener("click", function () { openMask("maskPracticeMenu"); });
+    $("pTitle").addEventListener("click", function () { renderSentenceList(); openMask("maskList"); });
+    $("pList").addEventListener("click", function () { renderSentenceList(); openMask("maskList"); });
+
+    /* 配图 */
+    function pickImage() { $("pImageFile").click(); }
+    $("pImageBtn").addEventListener("click", pickImage);
+    $("pImageEdit").addEventListener("click", pickImage);
+    var hintBtn = $("pImageHint");
+    if (hintBtn) hintBtn.addEventListener("click", pickImage);
+    $("pImageFile").addEventListener("change", function () {
+      var f = this.files && this.files[0];
+      if (!f) return;
+      compressImage(f, function (dataUrl) {
+        window.Practice.setImage(dataUrl);
+        toast("已配上这张图");
+      });
+      this.value = "";
+    });
+
+    /* 生词卡 */
+    $("wpClose").addEventListener("click", hideWord);
+    $("wpPlay").addEventListener("click", function () {
+      window.Speech.resume && window.Speech.resume();
+      if (currentWord) window.Speech.speakWord(currentWord.word);
+    });
+    $("wpSave").addEventListener("click", function () {
+      if (!currentWord) return;
+      var ok = window.Store.addWord({
+        word: currentWord.word,
+        ipa: currentWord.ipa,
+        pos: currentWord.pos,
+        zh: currentWord.zh,
+        src: currentWord.sentence ? currentWord.sentence.en : ""
+      });
+      var btn = $("wpSave");
+      btn.classList.add("is-saved");
+      btn.innerHTML = '<svg><use href="#i-check"/></svg>已收藏';
+      toast(ok ? "已加入生词本" : "这个词已经在生词本里了");
+      refreshHome();
+    });
+    $("wpAsk").addEventListener("click", function () {
+      hideWord();
+      openTutor(currentSentence);
+    });
+
+    document.addEventListener("click", function (e) {
+      var pop = $("wordPop");
+      if (pop.hidden) return;
+      if (!e.target.closest("#wordPop") && !e.target.closest(".slot")) hideWord();
+    });
+
+    /* 助教 */
+    $("tutorSend").addEventListener("click", function () {
+      var i = $("tutorInput");
+      askTutor(i.value);
+      i.value = "";
+    });
+    $("tutorInput").addEventListener("keydown", function (e) {
+      if (e.key === "Enter") {
+        askTutor(this.value);
+        this.value = "";
+      }
+    });
+
+    /* 导出 */
+    $("btnExportNotebook").addEventListener("click", function () {
+      var rows = [["类型", "内容", "音标", "释义", "来源"]];
+      window.Store.state.notebook.forEach(function (n) {
+        if (n.kind === "word") rows.push(["单词", n.word, n.ipa || "", (n.pos ? n.pos + " " : "") + (n.zh || ""), n.src || ""]);
+        else rows.push(["句子", n.en, "", n.zh || "", n.src || ""]);
+      });
+      var csv = rows.map(function (r) {
+        return r.map(function (c) { return '"' + String(c).replace(/"/g, '""') + '"'; }).join(",");
+      }).join("\r\n");
+      var blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" });
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "judu-notebook-" + window.Store.dayKey() + ".csv";
+      a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+    });
+
+    /* 全局快捷键 */
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "k" && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        $("globalSearch").focus();
+        return;
+      }
+      if (window.Practice && window.Practice.onKey(e)) return;
+      if (e.key === "Escape") {
+        qa(".mask:not([hidden])").forEach(function (m) { if (m.id !== "maskSettings") closeMask(m.id); });
+      }
+    });
+
+    window.Practice.initMobile();
+
+    window.Store.sub(function () { refreshHome(); });
+  }
+
+  function compressImage(file, cb) {
+    var fr = new FileReader();
+    fr.onload = function () {
+      var img = new Image();
+      img.onload = function () {
+        var max = 880;
+        var scale = Math.min(1, max / Math.max(img.width || 1, img.height || 1));
+        var cv = document.createElement("canvas");
+        cv.width = Math.max(1, Math.round(img.width * scale));
+        cv.height = Math.max(1, Math.round(img.height * scale));
+        cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+        try { cb(cv.toDataURL("image/jpeg", 0.82)); }
+        catch (e) { cb(fr.result); }
+      };
+      img.onerror = function () { toast("这张图读不出来，换一张试试"); };
+      img.src = fr.result;
+    };
+    fr.readAsDataURL(file);
+  }
+
+  function openNav() { document.body.classList.add("nav-open"); }
+  function closeNav() { document.body.classList.remove("nav-open"); }
+
+  function openSettings() {
+    window.Settings.switchTab("speech");
+    openMask("maskSettings");
+  }
+
+  window.UI = {
+    init: init,
+    go: go,
+    toast: toast,
+    refreshHome: refreshHome,
+    renderNotebook: renderNotebook,
+    renderStats: renderStats,
+    openModeModal: openModeModal,
+    openCourse: openCourse,
+    renderPhonetics: renderPhonetics,
+    renderSentences: renderSentences,
+    setCourseFilter: setCourseFilter,
+    openSettings: openSettings,
+    openTutor: openTutor,
+    showWord: showWord,
+    closeMask: closeMask,
+    openMask: openMask,
+    previewWord: function (name) {
+      var list = wordsList();
+      if (!list.length) return;
+      var w = list.filter(function (x) { return x.word === name; })[0] || list[0];
+      openWordDetail(w);
+    }
+  };
+})();
