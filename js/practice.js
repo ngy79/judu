@@ -382,18 +382,11 @@
   function typeChar(ch) {
     var u = curUnit();
     if (!u || P.unitDone) return;
-    if (u.kind === "sentence") {
-      var sl = P.slots[P.active];
-      if (!sl || sl.right) return;
-      if (sl.typed.length >= P.tokens[P.active].core.length + 4) return;
-      sl.typed += ch;
-      sl.wrong = false;
-      sfx();
-      paintUnit();
-      return;
-    }
-    if ((P.unitTyped || "").length >= u.text.length + 4) return;
-    P.unitTyped = (P.unitTyped || "") + ch;
+    var sl = P.slots[P.active];
+    if (!sl || sl.right) return;
+    if (sl.typed.length >= P.tokens[P.active].core.length + 4) return;
+    sl.typed += ch;
+    sl.wrong = false;
     sfx();
     paintUnit();
   }
@@ -401,22 +394,16 @@
   function backspaceOne() {
     var u = curUnit();
     if (!u || P.unitDone) return;
-    if (u.kind === "sentence") {
-      var slot = P.slots[P.active];
-      if (slot && slot.typed.length) {
-        slot.typed = slot.typed.slice(0, -1);
-        slot.wrong = false;
-      } else if (P.active > 0) {
-        P.active--;
-        P.slots[P.active].right = false;
-        P.slots[P.active].wrong = false;
-        P.slots[P.active].typed = "";
-      }
-      sfx();
-      paintUnit();
-      return;
+    var slot = P.slots[P.active];
+    if (slot && slot.typed.length) {
+      slot.typed = slot.typed.slice(0, -1);
+      slot.wrong = false;
+    } else if (P.active > 0) {
+      P.active--;
+      P.slots[P.active].right = false;
+      P.slots[P.active].wrong = false;
+      P.slots[P.active].typed = "";
     }
-    P.unitTyped = (P.unitTyped || "").slice(0, -1);
     sfx();
     paintUnit();
   }
@@ -450,18 +437,9 @@
   function commitUnit(all) {
     var u = curUnit();
     if (!u || P.unitDone) return;
-    if (u.kind === "sentence") {
-      if (all) checkAll();
-      else commitWord();
-      return;
-    }
-    if (!(P.unitTyped || "").trim()) return;
-    if (same(P.unitTyped, u.text)) {
-      correctUnit();
-    } else {
-      P.wrongCount++;
-      unitShake();
-    }
+    /* Enter = 整句提交校验；空格 = 确认当前单词 */
+    if (all) { checkAll(); return; }
+    commitWord();
   }
 
   /* ---------------- 移动端：软键盘承接 ---------------- */
@@ -698,10 +676,30 @@
     var out = [];
     (P.course.sentences || []).forEach(function (s, si) {
       var toks = tokenize(s.en);
+      /* 初级：每句只挑两个「重点实词」练拼写，再练词组和整句。
+         和参考产品一致：题量明显多于中级，但不会把每个词都拆出来。 */
       if (P.level === "beginner") {
+        var cand = [];
+        var seen = {};
         toks.forEach(function (tk, ti) {
-          if (!tk.core) return;
-          out.push({ kind: "word", si: si, ti: ti, text: tk.core, zh: zhOfWord(s, tk.core) });
+          var core = tk.core || "";
+          var low = core.toLowerCase();
+          if (!core || isFunc(low) || low.length < 2) return;
+          if (seen[low]) return;
+          seen[low] = 1;
+          cand.push({ ti: ti, core: core, len: core.length });
+        });
+        /* 先按词长挑最值得练的两个，再按句中顺序排回去 */
+        cand.sort(function (a, b) { return b.len - a.len; });
+        cand.slice(0, 2).sort(function (a, b) { return a.ti - b.ti; }).forEach(function (c) {
+          /* 单词释义优先用本地词典，拿不到再用语块中文兜底 */
+          var zh = "";
+          if (window.Dict && window.Dict.lookup) {
+            var ent = window.Dict.lookup(c.core);
+            if (ent && ent.zh) zh = ent.zh;
+          }
+          if (!zh) zh = zhOfWord(s, c.core);
+          out.push({ kind: "word", si: si, ti: c.ti, text: c.core, zh: zh });
         });
       }
       if (P.level !== "advanced") {
@@ -744,12 +742,14 @@
     $("unitDone").hidden = true;
     $("practice").classList.remove("is-unit-done");
 
-    if (u.kind === "sentence") {
-      P.slots = P.tokens.map(function () { return { typed: "", right: false, wrong: false }; });
-      P.active = 0;
-      P.slotEls = [];
-      P.wordTones = extractWordTones(P.sentence.chunks, P.tokens);
-    }
+    /* 三档统一：当前单元（词 / 词组 / 整句）都拆成逐词槽，按词确认，
+       区别只在单元内容与题量——和参考产品一致 */
+    P.tokens = tokenize(u.text);
+    P.slots = P.tokens.map(function () { return { typed: "", right: false, wrong: false }; });
+    P.active = 0;
+    P.slotEls = [];
+    P.wordTones = (u.kind === "sentence")
+      ? extractWordTones(P.sentence.chunks, P.tokens) : [];
 
     renderHeader();
     renderImage();
@@ -757,9 +757,13 @@
     renderGrammar();
     updateModeTag();
 
+    var st0 = window.Store.state.settings;
     var hint = $("unitHint");
     hint.textContent = u.kind === "sentence" ? (P.sentence.zh || "") : (u.zh || "");
     hint.classList.toggle("is-sentence", u.kind === "sentence");
+    hint.style.display = st0.showZh ? "" : "none";
+    /* 听写单元已有单元级中文提示，隐藏整句译文，避免提前泄露整句意思 */
+    $("pZh").style.display = "none";
 
     paintUnit();
     focusStage();
@@ -775,50 +779,44 @@
     var card = $("unitCard");
     var host = $("unitText");
     card.classList.toggle("is-sentence", u.kind === "sentence");
+    card.classList.toggle("is-word", u.kind === "word");
+    card.classList.toggle("is-phrase", u.kind === "phrase");
     host.innerHTML = "";
+    P.slotEls = [];
 
-    if (u.kind === "sentence") {
-      P.tokens.forEach(function (tk, i) {
-        var slot = P.slots[i];
-        var s = document.createElement("span");
-        s.className = "uc-word";
-        s.dataset.i = i;
-        s.style.minWidth = Math.max(30, tk.core.length * 10) + "px";
+    /* 单词 / 词组 / 整句统一按「逐词槽」渲染：一个词一个下划线槽 */
+    P.tokens.forEach(function (tk, i) {
+      var slot = P.slots[i];
+      if (!slot) return;
+      var s = document.createElement("span");
+      s.className = "uc-word";
+      s.dataset.i = i;
+      s.style.minWidth = Math.max(30, tk.core.length * 10) + "px";
+      s.classList.toggle("is-right", !!slot.right);
+      s.classList.toggle("is-wrong", !!slot.wrong && !slot.right);
+      s.classList.toggle("is-active", i === P.active && !P.unitDone && !slot.right);
 
-        if (slot.right || P.revealed) {
-          s.textContent = tk.core + (P.revealed ? tk.punct : "");
-          s.classList.add("is-right");
-        } else if (i === P.active && !P.unitDone) {
-          s.textContent = slot.typed;
-          s.classList.add("is-active");
-          var caret = document.createElement("i");
-          caret.className = "uc-caret";
-          s.appendChild(caret);
-        } else {
-          s.textContent = "";
-        }
+      if (slot.right || P.revealed) {
+        s.textContent = tk.core + (P.revealed ? tk.punct : "");
+      } else if (i === P.active && !P.unitDone) {
+        s.textContent = slot.typed;
+        var caret = document.createElement("i");
+        caret.className = "uc-caret";
+        s.appendChild(caret);
+      }
 
-        s.addEventListener("click", function () {
-          if (P.unitDone || slot.right) return;
-          P.active = i;
-          paintUnit();
-          window.Speech.resume && window.Speech.resume();
-          window.Speech.speakWord(tk.core);
-          window.VKeyboard && window.VKeyboard.show();
-        });
-
-        host.appendChild(s);
+      s.addEventListener("click", function () {
+        if (P.unitDone || slot.right) return;
+        P.active = i;
+        paintUnit();
+        window.Speech.resume && window.Speech.resume();
+        window.Speech.speakWord(tk.core);
+        window.VKeyboard && window.VKeyboard.show();
       });
-      return;
-    }
 
-    var val = P.unitTyped || "";
-    host.appendChild(document.createTextNode(val));
-    if (!P.unitDone) {
-      var caret = document.createElement("i");
-      caret.className = "uc-caret";
-      host.appendChild(caret);
-    }
+      host.appendChild(s);
+      P.slotEls[i] = s;
+    });
   }
 
   function paintUnitTyped() {
@@ -872,10 +870,10 @@
     $("unitDone").hidden = true;
     $("practice").classList.remove("is-unit-done");
     showPane("pane-unit");
-    if (u.kind === "sentence") {
-      P.slots = P.tokens.map(function () { return { typed: "", right: false, wrong: false }; });
-      P.active = 0;
-    }
+    /* 三档统一：再练时把当前单元重新拆成逐词槽 */
+    P.tokens = tokenize(u.text);
+    P.slots = P.tokens.map(function () { return { typed: "", right: false, wrong: false }; });
+    P.active = 0;
     paintUnit();
     playCurrent(true);
     /* 重新答题时把键盘叫回来 */
@@ -1546,8 +1544,12 @@
       P.idx = Math.max(0, Math.min((P.course.sentences || []).length - 1, opts.idx || 0));
       P.mode = opts.mode || window.Store.state.lastMode || "dictation";
       var m = Practice.modeById(P.mode);
-      P.level = opts.level || (m.levels[0] && m.levels[0].id) || "advanced";
+      var lastLv = window.Store.state.lastDictLevel;
+      P.level = opts.level
+        || (P.mode === "dictation" && lastLv ? lastLv : "")
+        || (m.levels[0] && m.levels[0].id) || "advanced";
       if (!m.levels.some(function (l) { return l.id === P.level; })) P.level = m.levels[0].id;
+      if (P.mode === "dictation") window.Store.set("lastDictLevel", P.level);
       P.stage = 0;
 
       /* 按档位把整课拆成单元序列，定位到点进来的那句的第一个单元 */
@@ -1636,12 +1638,10 @@
       P.revealed = true;
       if (P.mode === "dictation") {
         var u = curUnit();
-        if (u && u.kind === "sentence") {
+        if (u) {
           P.slots.forEach(function (s, i) {
             if (!s.right) { s.typed = P.tokens[i].core; s.wrong = false; }
           });
-        } else if (u) {
-          P.unitTyped = u.text;
         }
         paintUnit();
       } else if (P.mode === "blank") {

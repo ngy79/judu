@@ -184,23 +184,53 @@
       o.start(now); o.stop(now + 0.18);
     },
 
-    /* 完成一句的小上扬 */
+    /* 完成一题的小上扬：E5→G5→C6 大三和弦琶音 + 高频亮片，
+       比原来的三声短音更饱满，接近参考产品的「答对」激励音 */
     success: function () {
       if (!ensure()) return;
       resume();
-      var now = ctx.currentTime;
-      [660, 880, 1180].forEach(function (hz, i) {
-        var o = ctx.createOscillator();
-        o.type = "sine";
-        o.frequency.value = hz;
-        var g = ctx.createGain();
-        var t0 = now + i * 0.055;
-        g.gain.setValueAtTime(0, t0);
-        g.gain.linearRampToValueAtTime(0.09, t0 + 0.01);
-        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.22);
-        o.connect(g).connect(master);
-        o.start(t0); o.stop(t0 + 0.24);
+      if (master.gain.value <= 0.001) return;
+      var now = ctx.currentTime + 0.015;
+
+      var notes = [
+        { f: 659.25, t: 0.00, g: 0.20, d: 0.34 },
+        { f: 783.99, t: 0.075, g: 0.18, d: 0.38 },
+        { f: 1046.5, t: 0.15, g: 0.22, d: 0.60 }
+      ];
+      notes.forEach(function (n) {
+        [1, 2, 3].forEach(function (mul, k) {
+          var o = ctx.createOscillator();
+          o.type = k === 0 ? "triangle" : "sine";
+          o.frequency.value = n.f * (mul === 2 ? 2.002 : (mul === 3 ? 2.997 : 1));
+          var g = ctx.createGain();
+          var t0 = now + n.t;
+          var peak = n.g / (1 + k * 1.7);
+          g.gain.setValueAtTime(0.0001, t0);
+          g.gain.linearRampToValueAtTime(peak, t0 + 0.008);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + n.d - k * 0.11);
+          o.connect(g).connect(master);
+          o.start(t0);
+          o.stop(t0 + n.d + 0.05);
+        });
       });
+
+      /* 尾音亮片：一小段高频噪声，让声音更有「完成感」 */
+      if (noiseBuf) {
+        var src = ctx.createBufferSource();
+        src.buffer = noiseBuf;
+        src.playbackRate.value = 2.6;
+        var hp = ctx.createBiquadFilter();
+        hp.type = "highpass";
+        hp.frequency.value = 5200;
+        var gn = ctx.createGain();
+        var t1 = now + 0.15;
+        gn.gain.setValueAtTime(0.0001, t1);
+        gn.gain.linearRampToValueAtTime(0.05, t1 + 0.01);
+        gn.gain.exponentialRampToValueAtTime(0.0001, t1 + 0.42);
+        src.connect(hp).connect(gn).connect(master);
+        src.start(t1);
+        src.stop(t1 + 0.45);
+      }
     }
   };
 

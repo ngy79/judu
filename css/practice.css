@@ -812,6 +812,25 @@ body.vk-open .practice.is-unit .p-stage {
   padding: 20px 18px;
   align-items: flex-start;
 }
+/* 词组 / 单词单元也用逐词槽，只是字号和排版不同 */
+.unit-card.is-phrase { width: min(560px, 100%); }
+.unit-card.is-phrase .unit-text {
+  flex-wrap: wrap; justify-content: flex-start;
+  gap: 12px 14px; font-size: 26px;
+}
+.unit-card.is-word .unit-text { font-size: 38px; }
+.uc-word.is-right { border-bottom-color: #2FBF8E; }
+.uc-word.is-wrong { border-bottom-color: var(--rose); color: var(--rose); }
+.unit-key-hint {
+  margin-top: 18px;
+  font-size: 12.5px; color: #98A0A8;
+}
+.unit-key-hint kbd {
+  font-family: inherit; font-size: 11.5px;
+  padding: 1px 6px; border-radius: 5px;
+  background: #F1F3F4; border: 1px solid #E3E6E9; color: #6C727C;
+}
+body.vk-open .unit-key-hint { display: none; }
 .unit-card.is-wrong { animation: ucShake .32s ease both; border-color: #F2B8B5; }
 @keyframes ucShake {
   0%,100% { transform: translateX(0); }
@@ -854,8 +873,15 @@ body.vk-open .practice.is-unit .p-stage {
   font-size: 12.5px; font-weight: 600;
   padding: 5px 12px; border-radius: 20px;
   margin-bottom: 24px;
+  animation: udPop .36s var(--ease-out) both;
 }
-.ud-word { font-size: 36px; font-weight: 700; color: var(--ink); text-align: center; }
+.ud-word { font-size: 36px; font-weight: 700; color: var(--ink); text-align: center;
+  animation: udPop .5s .05s var(--ease-out) both; }
+@keyframes udPop {
+  0% { opacity: 0; transform: scale(.82); }
+  60% { opacity: 1; transform: scale(1.04); }
+  100% { opacity: 1; transform: scale(1); }
+}
 .ud-zh { font-size: 15px; color: #8A9099; margin-top: 10px; }
 .ud-actions { display: flex; gap: 12px; margin-top: 26px; }
 .ud-btn {

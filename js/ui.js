@@ -769,6 +769,11 @@
     pickMode = window.Store.state.lastMode || "dictation";
     var m = window.Practice.modeById(pickMode);
     pickLevel = m.levels[0].id;
+    /* 记住上次选的听写难度，下次打开默认停在同一档 */
+    if (pickMode === "dictation" && window.Store.state.lastDictLevel) {
+      var lastLv = window.Store.state.lastDictLevel;
+      if (m.levels.some(function (l) { return l.id === lastLv; })) pickLevel = lastLv;
+    }
     renderModeModal();
     openMask("maskMode");
   }
