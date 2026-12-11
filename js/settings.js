@@ -118,16 +118,24 @@
   /* ---------- 面板 ---------- */
   function panelSpeech() {
     var box = document.createElement("div");
+    var packed = !!(window.WebTTS && window.WebTTS.packReady && window.WebTTS.packReady());
+    var packLbl = packed ? window.WebTTS.packLabel() : "";
 
     box.appendChild(block("音色诊断",
-      "优先用设备自带音色；没有英文语音包时会自动改用在线真人语音（需联网）。",
+      packed
+        ? "内置课程 / 单词 / 音标 / 语块全部使用同一套固定神经音色，离线可用；只有导入的陌生文本才会联网朗读。"
+        : "优先用设备自带音色；没有英文语音包时会自动改用在线真人语音（需联网）。",
       (function () {
         var w = document.createElement("div");
 
         var q = window.Speech.quality();
         var banner = document.createElement("div");
         banner.className = "voice-banner" + (q.natural ? " is-good" : " is-warn");
-        if (q.tier === "none") {
+        if (packed) {
+          banner.className = "voice-banner is-good";
+          banner.innerHTML = '<svg><use href="#i-check"/></svg><div><b>正在使用固定音色语音包</b>' +
+            "<p>" + esc(packLbl) + " · 课程 / 单词 / 音标统一同一人声，不随网络或系统音色变化。</p></div>";
+        } else if (q.tier === "none") {
           banner.className = "voice-banner is-good";
           banner.innerHTML = '<svg><use href="#i-check"/></svg><div><b>已自动使用在线朗读</b>' +
             "<p>这台设备没有系统英文语音包，网站已切换为在线真人语音，无需额外设置，直接点「试音」即可。</p></div>";
@@ -141,39 +149,41 @@
         }
         w.appendChild(banner);
 
-        /* 音色清单 */
-        var list = document.createElement("div");
-        list.className = "voice-list";
-        var voices = window.Speech.list();
-        if (!voices.length) {
-          list.innerHTML = '<div class="voice-empty">还没有读到音色，稍等一下或刷新页面再试。</div>';
-        }
-        voices.slice(0, 40).forEach(function (v) {
-          var b = document.createElement("button");
-          b.className = "voice-row" + (v.isBest && !S().voiceURI ? " is-on" : "") +
-            (S().voiceURI && (S().voiceURI === v.uri) ? " is-on" : "");
-          var aName = v.accent === "uk" ? "英音" : (v.accent === "us" ? "美音" : "英语");
-          var gName = v.gender === "female" ? "女" : (v.gender === "male" ? "男" : "");
-          b.innerHTML =
-            '<span class="vr-main"><b>' + esc(v.name.replace(/^Microsoft\s+/i, "")) + "</b>" +
-            "<small>" + aName + (gName ? " · " + gName + "声" : "") + " · " + esc(v.lang) + "</small></span>" +
-            '<em class="vr-tag t-' + v.tier + '">' + v.tierLabel + "</em>" +
-            '<span class="vr-play"><svg><use href="#i-volume"/></svg></span>';
-          b.addEventListener("click", function () {
-            set("voiceURI", v.uri);
-            window.Speech.speak("Practice makes perfect. Listen and type what you hear.");
-            render();
-          });
-          list.appendChild(b);
-        });
-        w.appendChild(list);
-
-        /* 音色是异步加载的：拿到之后如果清单还是空的，重绘一次 */
-        window.Speech.ready(function () {
-          if (!document.querySelector(".voice-row") && window.Speech.voices().length) {
-            if (document.getElementById("setPanel").contains(list)) render();
+        /* 音色清单：固定语音包启用后，内置内容不经过系统音色，清单不再展示，避免误会 */
+        if (!packed) {
+          var list = document.createElement("div");
+          list.className = "voice-list";
+          var voices = window.Speech.list();
+          if (!voices.length) {
+            list.innerHTML = '<div class="voice-empty">还没有读到音色，稍等一下或刷新页面再试。</div>';
           }
-        });
+          voices.slice(0, 40).forEach(function (v) {
+            var b = document.createElement("button");
+            b.className = "voice-row" + (v.isBest && !S().voiceURI ? " is-on" : "") +
+              (S().voiceURI && (S().voiceURI === v.uri) ? " is-on" : "");
+            var aName = v.accent === "uk" ? "英音" : (v.accent === "us" ? "美音" : "英语");
+            var gName = v.gender === "female" ? "女" : (v.gender === "male" ? "男" : "");
+            b.innerHTML =
+              '<span class="vr-main"><b>' + esc(v.name.replace(/^Microsoft\s+/i, "")) + "</b>" +
+              "<small>" + aName + (gName ? " · " + gName + "声" : "") + " · " + esc(v.lang) + "</small></span>" +
+              '<em class="vr-tag t-' + v.tier + '">' + v.tierLabel + "</em>" +
+              '<span class="vr-play"><svg><use href="#i-volume"/></svg></span>';
+            b.addEventListener("click", function () {
+              set("voiceURI", v.uri);
+              window.Speech.speak("Practice makes perfect. Listen and type what you hear.");
+              render();
+            });
+            list.appendChild(b);
+          });
+          w.appendChild(list);
+
+          /* 音色是异步加载的：拿到之后如果清单还是空的，重绘一次 */
+          window.Speech.ready(function () {
+            if (!document.querySelector(".voice-row") && window.Speech.voices().length) {
+              if (document.getElementById("setPanel").contains(list)) render();
+            }
+          });
+        }
 
         var resetRow = document.createElement("div");
         resetRow.className = "set-inline";
@@ -181,7 +191,9 @@
         var info = document.createElement("div");
         info.style.cssText = "flex:1;font-size:12.5px;color:var(--ink-2)";
         info.innerHTML = "当前音色：<b id=\"voiceNow\">" + window.Speech.voiceLabel() + "</b>" +
-          (S().voiceURI ? '　<span style="color:var(--ink-3)">（手动指定）</span>' : '　<span style="color:var(--ink-3)">（自动挑选）</span>');
+          (packed
+            ? '　<span style="color:var(--ink-3)">（固定音色 · 全站统一）</span>'
+            : (S().voiceURI ? '　<span style="color:var(--ink-3)">（手动指定）</span>' : '　<span style="color:var(--ink-3)">（自动挑选）</span>'));
         var auto = document.createElement("button");
         auto.className = "btn btn-ghost";
         auto.textContent = "恢复自动挑选";
@@ -213,7 +225,7 @@
           });
         });
         resetRow.appendChild(info);
-        resetRow.appendChild(auto);
+        if (!packed) resetRow.appendChild(auto);
         resetRow.appendChild(test);
         w.appendChild(resetRow);
 
@@ -222,7 +234,9 @@
           var mobileTip = document.createElement("div");
           mobileTip.className = "voice-banner is-warn";
           mobileTip.innerHTML = '<svg><use href="#i-bulb"/></svg><div><b>手机没声音？</b>' +
-            "<p>先关掉 iPhone 静音拨键、按几次音量 +；仍无声请确认网络畅通（在线朗读需联网）。</p></div>";
+            "<p>" + (packed
+              ? "固定音色已内置，朗读不需要联网；先关掉静音拨键、按几次音量 + 再试。"
+              : "先关掉 iPhone 静音拨键、按几次音量 +；仍无声请确认网络畅通（在线朗读需联网）。") + "</p></div>";
           w.appendChild(mobileTip);
         }
 
@@ -230,12 +244,16 @@
       })()));
 
     box.appendChild(block("口音与性别",
-      "选好口音和性别后，系统会自动挑这台设备上最合适的音色。",
+      packed
+        ? "内置内容切换为对应的固定神经音色（四套均为固定人声，全站统一，不会忽男忽女）。"
+        : "选好口音和性别后，系统会自动挑这台设备上最合适的音色。",
       (function () {
         var w = document.createElement("div");
 
         w.appendChild(row("优先使用自然音色",
-          "关闭后只在系统内置音色里挑，离线可用但音质较平。",
+          packed
+            ? "仅影响导入文本与系统兜底；内置课程始终使用固定音色。"
+            : "关闭后只在系统内置音色里挑，离线可用但音质较平。",
           sw(S().preferHuman, function (v) {
             set("preferHuman", v);
             set("voiceMode", v ? "natural" : "system");
