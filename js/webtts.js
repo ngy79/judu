@@ -40,10 +40,13 @@
     } catch (e) {}
   }
 
-  /* 从 URL 缓存取；没有则生成并存入 */
+  /* 从 URL 缓存取；没有则生成并存入
+     返回 [{url, fitRate}]：fitRate=true 表示该接口不支持变速，
+     需要用 <audio>.playbackRate 在本地微调 */
   function getProviders(text, rate) {
     var spd = rate && rate < 0.85 ? 2 : (rate && rate > 1.2 ? 5 : 3);
     var q = encodeURIComponent(text);
+    var accent = (window.Store && window.Store.state.settings.accent) === "uk" ? "uk" : "us";
     /* 线上托管网关要求每个请求都带 sharecode；从当前页面 URL 提取 */
     var sc = "";
     try {
@@ -51,17 +54,43 @@
       if (m) sc = "&sharecode=" + encodeURIComponent(m);
     } catch (e) {}
 
-    var key = cacheKey(text, spd, sc ? 1 : 0);
+    var key = cacheKey(text, rate, sc ? 1 : 0);
     if (urlCache[key]) return urlCache[key];
 
-    var list = [
-      /* 首选：同源后端代理（/tts），彻底规避跨域与广告拦截，任何浏览器都能播 */
-      "/tts?text=" + q + "&spd=" + spd + sc,
-      /* 退路：百度翻译直连 */
-      "https://fanyi.baidu.com/gettts?lan=en&text=" + q + "&spd=" + spd + "&source=web",
-      /* 退路：Google 翻译直连 */
-      "https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=en&q=" + q
-    ];
+    var list = [];
+
+    /* 自建同源后端优先（仅非 GitHub Pages 环境；GitHub Pages 下 /tts 必定 404） */
+    if (!/(^|\.)github\.io$/i.test(location.hostname)) {
+      list.push({ url: "/tts?text=" + q + "&spd=" + spd + sc, fitRate: false });
+    }
+
+    /* 首选在线直连：ResponsiveVoice，支持 en-US / en-GB 与语速，
+       国内网络可访问，且不校验来源页（百度 TTS 会因为来源页被拦截） */
+    var rvRate = Math.max(0.25, Math.min(0.9, 0.5 * (rate || 1)));
+    list.push({
+      url: "https://code.responsivevoice.org/getvoice.php?t=" + q +
+        "&tl=" + (accent === "uk" ? "en-GB" : "en-US") +
+        "&sv=g1&vn=&pitch=0.5&rate=" + rvRate.toFixed(2) + "&vol=1",
+      fitRate: false
+    });
+
+    /* 退路：有道词典发音（偶发 500，所以放在第二位） */
+    list.push({
+      url: "https://dict.youdao.com/dictvoice?audio=" + q + "&type=" + (accent === "uk" ? 1 : 2),
+      fitRate: true
+    });
+
+    /* 退路：百度翻译直连（部分浏览器会因来源页被拒绝） */
+    list.push({
+      url: "https://fanyi.baidu.com/gettts?lan=en&text=" + q + "&spd=" + spd + "&source=web",
+      fitRate: false
+    });
+
+    /* 退路：Google 翻译直连（国内网络通常不可达，仅作最后兜底） */
+    list.push({
+      url: "https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=en&q=" + q,
+      fitRate: false
+    });
 
     /* 存入缓存，控制大小 */
     var keys = Object.keys(urlCache);
@@ -80,7 +109,7 @@
     var k = spd + "_" + text;
     if (prefetched[k]) return;
     prefetched[k] = true;
-    var url = getProviders(text, rate)[0];
+    var url = getProviders(text, rate)[0].url;
     try {
       fetch(url, { cache: "force-cache" }).catch(function () {});
     } catch (e) {}
@@ -139,16 +168,17 @@
       function attempt() {
         if (mySeq !== seq) { resolve(false); return; }
         if (i >= list.length) { resolve(false); return; }
-        var url = list[i++];
+        var item = list[i++];
+        var url = item.url;
         var a = new Audio();
         cur = a;
         a.preload = "auto";
         var settled = false;
 
-        /* 加载超时：3秒还没 canplay 就换下一个（原先是 6 秒） */
+        /* 加载超时：4秒还没 canplay 就换下一个 */
         var loadTimer = setTimeout(function () {
           if (!started && !settled) { settled = true; safeStop(a); attempt(); }
-        }, 3000);
+        }, 4000);
         var playTimer = null;
 
         a.oncanplay = function () {
@@ -156,6 +186,10 @@
           if (hardMuted) { safeStop(a); return; }  /* 强制静音中，直接停掉 */
           started = true;
           clearTimeout(loadTimer);
+          /* 有道等接口不支持语速参数，用播放速率补上 */
+          if (item.fitRate) {
+            try { a.playbackRate = Math.max(0.6, Math.min(1.4, rate || 1)); } catch (e) {}
+          }
           var p = a.play();
           if (p && p.catch) p.catch(function () {
             if (mySeq !== seq) return;
