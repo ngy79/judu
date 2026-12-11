@@ -40,6 +40,13 @@
     if (!m) return;
     m.hidden = true;
     if (!$("practice") || $("practice").hidden) document.body.style.overflow = "";
+    /* 从练习页打开设置：关闭后把内置键盘叫回来 */
+    if (id === "maskSettings" && window.VKeyboard &&
+        window.Practice && window.Practice.state.open &&
+        window.Practice.state.mode === "dictation") {
+      window.VKeyboard.setLocked(true);
+      window.VKeyboard.show();
+    }
     /* 弹窗关闭 = 结束当前朗读：立即停掉正在播放的英语音频 */
     if (window.Speech) { try { window.Speech.stop(); } catch (e) {} }
   }
@@ -1326,6 +1333,21 @@
     $("btnWordLook").addEventListener("click", function () { window.Practice.lookupCurrent(); });
     $("btnGrammarToggle").addEventListener("click", function () { window.Practice.toggleGrammar(); });
     $("btnReveal").addEventListener("click", function () { window.Practice.reveal(); });
+    $("btnMasterDock").addEventListener("click", function () { window.Practice.master(); });
+    $("btnHint").addEventListener("click", function () { window.Practice.toggleHint(); });
+    /* 课时完成成功页 */
+    $("ldNext").addEventListener("click", function () { window.Practice.lessonStep(1); });
+    $("ldPrev").addEventListener("click", function () { window.Practice.lessonStep(-1); });
+    $("ldRetry").addEventListener("click", function () {
+      var st = window.Practice.state;
+      if (!st || !st.course) return;
+      closeMask("maskLessonDone");
+      window.Practice.open({ courseId: st.course.id, idx: 0, mode: st.mode, level: st.level });
+    });
+    $("ldHome").addEventListener("click", function () {
+      closeMask("maskLessonDone");
+      window.Practice.close();
+    });
     $("btnMaster").addEventListener("click", function () {
       closeMask("maskPracticeMenu");
       window.Practice.master();
@@ -1457,6 +1479,11 @@
   function openSettings() {
     window.Settings.switchTab("speech");
     openMask("maskSettings");
+    /* 设置面板要占满屏幕：先收起内置键盘 */
+    if (window.VKeyboard && window.Practice && window.Practice.state.open) {
+      window.VKeyboard.setLocked(false);
+      window.VKeyboard.hide();
+    }
   }
 
   window.UI = {

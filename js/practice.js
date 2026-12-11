@@ -138,6 +138,7 @@
     unitTyped: "",
     unitDone: false,
     unitWrong: 0,
+    hintOn: false,       // 答案提示：空格上临时显示灰色答案
     /* 答题统计 */
     wrongCount: 0,       // 写错次数
     submitCount: 0,      // 提交次数
@@ -783,6 +784,9 @@
     setDockNextLabel("提交");
 
     var st0 = window.Store.state.settings;
+    /* 答案灰字 / 进入新词块自动显示答案：打开后自动亮起「提示」 */
+    if (st0.showGhost || st0.autoGhost) P.hintOn = true;
+    syncHintBtn();
     var hint = $("unitHint");
     hint.textContent = u.kind === "sentence" ? (P.sentence.zh || "") : (u.zh || "");
     hint.classList.toggle("is-sentence", u.kind === "sentence");
@@ -826,6 +830,13 @@
       } else {
         /* 整句连续输入：每个词都显示已输入的内容，不再只显示当前格 */
         s.textContent = slot.typed || "";
+        /* 答案提示 / 答案灰字：空格上显示灰色答案，输入后自然覆盖 */
+        if (!slot.typed && P.hintOn) {
+          var ghost = document.createElement("em");
+          ghost.className = "uc-ghost";
+          ghost.textContent = tk.core;
+          s.appendChild(ghost);
+        }
         if (i === P.active && !P.unitDone) {
           var caret = document.createElement("i");
           caret.className = "uc-caret";
@@ -871,6 +882,12 @@
     var b = document.getElementById("btnNext");
     var sp = b && b.querySelector("span");
     if (sp) sp.textContent = txt;
+  }
+
+  /* 答案提示按钮的高亮状态 */
+  function syncHintBtn() {
+    var b = document.getElementById("btnHint");
+    if (b) b.classList.toggle("is-on", !!P.hintOn);
   }
 
   function correctUnit() {
@@ -1517,7 +1534,7 @@
         P.unit++;
         enterUnit();
       } else {
-        toast("这一课练完了，换一课试试？");
+        showLessonDone();
       }
       return;
     }
@@ -1569,6 +1586,56 @@
   }
 
   /* ===========================================================
+     课时完成：成功页 + 下一关 / 上一关
+     =========================================================== */
+
+  function showLessonDone() {
+    var list = window.Store.courses() || [];
+    var i = -1;
+    for (var k = 0; k < list.length; k++) if (list[k].id === P.course.id) { i = k; break; }
+    var li = levelInfo();
+    var sub = document.getElementById("ldSub");
+    if (sub) sub.textContent = (P.course.title || "本课") + " · " + li.level.b + " · 共 " + (P.course.sentences || []).length + " 句";
+    var stats = document.getElementById("ldStats");
+    if (stats) {
+      stats.innerHTML =
+        '<span class="ld-stat"><b>' + (P.course.sentences || []).length + '</b>句完成</span>' +
+        '<span class="ld-stat"><b>' + (i >= 0 ? (i + 1) : "-") + '/' + list.length + '</b>课程进度</span>';
+    }
+    var prevB = document.getElementById("ldPrev"), nextB = document.getElementById("ldNext");
+    if (prevB) prevB.disabled = i <= 0;
+    if (nextB) {
+      var hasNext = i >= 0 && i < list.length - 1;
+      nextB.disabled = !hasNext;
+      nextB.textContent = hasNext ? "下一关" : "已是最后一关";
+    }
+    if (window.UI && window.UI.openMask) window.UI.openMask("maskLessonDone");
+    else { var m = document.getElementById("maskLessonDone"); if (m) m.hidden = false; }
+    /* 成功页要占满屏幕：收起内置键盘，否则会挡住统计和按钮 */
+    if (window.VKeyboard && window.VKeyboard.isEnabled()) {
+      window.VKeyboard.setLocked(false);
+      window.VKeyboard.hide();
+    }
+    /* 课时完成：比单句更隆重，成功音连响两次 */
+    window.Sfx.success();
+    setTimeout(function () {
+      var m = document.getElementById("maskLessonDone");
+      if (m && !m.hidden) window.Sfx.success();
+    }, 430);
+  }
+
+  function lessonStep(delta) {
+    var list = window.Store.courses() || [];
+    var i = -1;
+    for (var k = 0; k < list.length; k++) if (list[k].id === P.course.id) { i = k; break; }
+    var ni = i + delta;
+    if (i < 0 || ni < 0 || ni >= list.length) return;
+    var id = list[ni].id;
+    if (window.UI && window.UI.closeMask) window.UI.closeMask("maskLessonDone");
+    Practice.open({ courseId: id, idx: 0, mode: P.mode, level: P.level });
+  }
+
+  /* ===========================================================
      对外接口
      =========================================================== */
 
@@ -1600,6 +1667,7 @@
       P.unit = (P.mode === "dictation") ? firstUnitOfSentence(P.idx) : 0;
 
       P.open = true;
+      P.hintOn = false;
       $("practice").hidden = false;
       document.body.classList.add("in-practice");
       document.body.style.overflow = "hidden";
@@ -1718,10 +1786,44 @@
     },
 
     master: function () {
-      window.Store.markMastered(P.course.id, P.idx);
-      toast("已标记掌握 +2 金币");
-      next();
+      if (!P.course || !P.sentence) return;
+      var si = P.idx;
+      window.Store.markMastered(P.course.id, si);
+      toast('已标记为掌握 👑 "' + String(P.sentence.en || "").slice(0, 24) + '..."');
+      if (P.mode === "dictation") {
+        /* 掌握的是整句：直接跳到下一句的第一个单元 */
+        var ni = si + 1;
+        if (ni < (P.course.sentences || []).length) {
+          P.idx = ni;
+          P.unit = firstUnitOfSentence(ni);
+          window.Speech.resume && window.Speech.resume();
+          enterUnit();
+        } else {
+          showLessonDone();
+        }
+        return;
+      }
+      if (si < (P.course.sentences || []).length - 1) next();
+      else showLessonDone();
     },
+
+    /* 答案提示：临时灰字，点一下开、再点关 */
+    toggleHint: function () {
+      if (!P.open || P.mode !== "dictation" || !P.sentence) return;
+      P.hintOn = !P.hintOn;
+      syncHintBtn();
+      paintUnit();
+      sfx();
+    },
+
+    /* 设置面板：答案灰字开关直接同步到当前练习 */
+    setHint: function (on) {
+      P.hintOn = !!on;
+      syncHintBtn();
+      if (P.open && P.mode === "dictation") paintUnit();
+    },
+
+    lessonStep: lessonStep,
 
     /* 收藏 / 取消收藏 */
     toggleFav: function () { toggleFavorite(); },

@@ -459,6 +459,13 @@
           sw(S().showTimer, function (v) { set("showTimer", v); reRender(); })));
         w.appendChild(row("显示句子配图", "给句子配的图片会显示在题目上方",
           sw(S().showImage !== false, function (v) { set("showImage", v); reRender(); })));
+        w.appendChild(row("答案灰字", "听写时空格上常显灰色答案，方便随时对照",
+          sw(S().showGhost, function (v) {
+            set("showGhost", v);
+            if (window.Practice && window.Practice.state.open) window.Practice.setHint(v);
+          })));
+        w.appendChild(row("进入新词块自动显示答案", "每进入一个新词块自动亮起答案提示",
+          sw(S().autoGhost, function (v) { set("autoGhost", v); })));
         w.appendChild(row("强制启用内置键盘",
           "手机端听写用内置键盘代替系统键盘，避免页面被顶飞。检测不到触屏时可手动开启",
           sw(S().vkbdForce, function (v) {

@@ -43,6 +43,8 @@
       spaceCommit: true,
       showHintOnWrong: true,
       showResult: true,         // 答题后显示结果面板（语法/统计/收藏）
+      showGhost: false,         // 答案灰字：空格上常显灰色答案
+      autoGhost: false,         // 进入新词块自动显示答案
     },
     notebook: [],
     favorites: {},    // 收藏的句子：{ "courseId|idx": true }

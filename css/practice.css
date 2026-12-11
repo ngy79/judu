@@ -925,3 +925,65 @@ body.vk-open .unit-key-hint { display: none; }
   position: absolute; right: 4px; bottom: 22px; margin-top: 0;
 }
 .practice.is-unit .p-image-hint { display: none !important; }
+
+/* ---------------- 答案提示灰字 ---------------- */
+.uc-ghost {
+  font-style: normal;
+  color: #C4CBD4;
+  font-weight: 600;
+}
+
+/* ---------------- 课时完成成功页 ---------------- */
+.sheet-done {
+  text-align: center;
+  padding: 10px 22px calc(20px + env(safe-area-inset-bottom, 0px));
+}
+.ld-emoji {
+  font-size: 46px; line-height: 1;
+  margin: 6px 0 8px;
+  animation: udPop .4s var(--ease-out) both;
+}
+.ld-title {
+  font-size: 23px; font-weight: 800; color: var(--ink);
+  letter-spacing: .01em;
+}
+.ld-sub {
+  margin-top: 7px;
+  font-size: 13px; color: var(--ink-3);
+}
+.ld-stats {
+  display: flex; justify-content: center; gap: 10px;
+  margin: 20px 0 24px;
+}
+.ld-stat {
+  min-width: 96px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: #F6F8F7;
+  font-size: 12px; color: var(--ink-3);
+  display: flex; flex-direction: column; gap: 4px;
+}
+.ld-stat b {
+  font-size: 21px; font-weight: 800; color: var(--brand-deep);
+  line-height: 1;
+}
+.ld-row {
+  display: flex; gap: 10px;
+  margin-top: 10px;
+}
+.ld-btn {
+  flex: 1;
+  height: 44px;
+  border-radius: 12px;
+  background: #F2F4F5;
+  color: var(--ink);
+  font-size: 14px; font-weight: 650;
+  transition: background .15s;
+}
+.ld-btn:hover { background: #E9EDEE; }
+.ld-btn:disabled { opacity: .38; }
+.ld-home {
+  margin: 16px auto 2px;
+  font-size: 13px; color: var(--ink-3);
+  padding: 4px 10px;
+}
