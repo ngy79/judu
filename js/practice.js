@@ -385,6 +385,8 @@
     if (!u || P.unitDone) return;
     var sl = P.slots[P.active];
     if (!sl || sl.right) return;
+    /* 提交判错后重新输入：自动清掉旧错词，直接重打 */
+    if (sl.wrong) { sl.typed = ""; sl.wrong = false; }
     if (sl.typed.length >= P.tokens[P.active].core.length + 4) return;
     sl.typed += ch;
     sl.wrong = false;
@@ -495,7 +497,8 @@
     P.wrongCount += bad;
     if (firstBad > -1) P.active = firstBad;
     paintUnit();
-    setFeedback(false, bad + " 个词不对，红色的改完再提交");
+    /* 不再弹「错了几个」统计，直接在每个错词下方显示正确拼写 */
+    clearFeedback();
     if (window.Store.state.settings.sfxOnError) window.Sfx.error();
     focusTyper();
   }
@@ -830,14 +833,21 @@
       } else {
         /* 整句连续输入：每个词都显示已输入的内容，不再只显示当前格 */
         s.textContent = slot.typed || "";
+        /* 提交判错后：错词下方直接给出正确拼写，看得具体清楚 */
+        if (slot.wrong && P.submitCount > 0) {
+          var fix = document.createElement("em");
+          fix.className = "uc-fix";
+          fix.textContent = tk.core;
+          s.appendChild(fix);
+        }
         /* 答案提示 / 答案灰字：空格上显示灰色答案，输入后自然覆盖 */
-        if (!slot.typed && P.hintOn) {
+        if (!slot.typed && P.hintOn && !slot.wrong) {
           var ghost = document.createElement("em");
           ghost.className = "uc-ghost";
           ghost.textContent = tk.core;
           s.appendChild(ghost);
         }
-        if (i === P.active && !P.unitDone) {
+        if (i === P.active && !P.unitDone && !slot.wrong) {
           var caret = document.createElement("i");
           caret.className = "uc-caret";
           s.appendChild(caret);
