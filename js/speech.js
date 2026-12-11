@@ -276,6 +276,15 @@
       var rate = Math.max(0.5, Math.min(1.6, opt.rate || 1));
       speaking = true;   /* 标记开始播放 */
 
+      /* 固定音色优先：内置内容全部走预合成的同一神经音色；
+         Android 上即使没有内置文本也走在线 MP3，避免系统无声或换声 */
+      if (window.WebTTS && window.WebTTS.available() &&
+          (isAndroid || (window.WebTTS.hasPack && window.WebTTS.hasPack(text)))) {
+        if (synth) { try { synth.cancel(); } catch (e) {} }
+        webFallback(text, rate, resolve, mySeq);
+        return;
+      }
+
       /* 系统语音不可靠 → 直接用在线 MP3，不浪费时间在系统引擎上
          （很多国内 Android 有 voice 列表但实际不发声） */
       if (!systemIsReliable()) {
@@ -385,6 +394,10 @@
     voices: function () { return all.slice(); },
 
     voiceLabel: function () {
+      /* 句子/单词已统一走预合成音色，标签直接显示这个固定音色 */
+      if (window.WebTTS && window.WebTTS.packReady && window.WebTTS.packReady()) {
+        return window.WebTTS.packLabel();
+      }
       var s = window.Store ? window.Store.state.settings : { accent: "us", gender: "male" };
       var v = pick(s);
       if (!v) return "在线朗读";

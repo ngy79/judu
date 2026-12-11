@@ -100,16 +100,63 @@
     return list;
   }
 
+  /* -----------------------------------------------------------
+     固定音色本地语音包：内置句子/单词/语块全部预合成，
+     同一台设备永远用同一个神经音色，不会因网络兜底换声音。
+     ----------------------------------------------------------- */
+  var PACK_LABELS = {
+    "us-male": "Andrew · 美音男声",
+    "us-female": "Ava · 美音女声",
+    "uk-male": "Ryan · 英音男声",
+    "uk-female": "Sonia · 英音女声"
+  };
+
+  function packKey() {
+    var st = (window.Store && window.Store.state && window.Store.state.settings) || {};
+    return ((st.accent === "uk") ? "uk" : "us") + "-" + (st.gender === "female" ? "female" : "male");
+  }
+
+  /* 实际可用的音色目录：没生成对应音色时固定回落到美音男声，
+     宁可音色与设置不同，也绝不中途换人声 */
+  function packVoiceKey() {
+    var pk = window.AudioPack || {};
+    var dirs = pk.dirs || {};
+    var key = packKey();
+    if (dirs[key]) return key;
+    if (dirs["us-male"]) return "us-male";
+    var first = Object.keys(dirs)[0];
+    return first || key;
+  }
+
+  function packInfo(text) {
+    var pk = window.AudioPack;
+    if (!pk || !pk.index) return null;
+    var t = String(text || "").replace(/\s+/g, " ").trim();
+    if (!t) return null;
+    var idx = pk.index[t];
+    if (!idx) idx = pk.index[t.toLowerCase()];
+    if (!idx) return null;
+    var key = packVoiceKey();
+    var dir = (pk.dirs && pk.dirs[key]) || "";
+    if (!dir) return null;
+    var s = String(idx);
+    while (s.length < (pk.pad || 4)) s = "0" + s;
+    return { url: dir + s + ".mp3", key: key };
+  }
+
+  function hasPack(text) { return !!packInfo(text); }
+
   /* 预取：把音频提前拉进浏览器缓存，真正播放时几乎零等待 */
   var prefetched = {};
   function prefetch(text, rate) {
     text = String(text || "").trim();
     if (!text) return;
+    var pack = packInfo(text);
     var spd = rate && rate < 0.85 ? 2 : (rate && rate > 1.2 ? 5 : 3);
-    var k = spd + "_" + text;
+    var k = (pack ? "pack" : spd) + "_" + text;
     if (prefetched[k]) return;
     prefetched[k] = true;
-    var url = getProviders(text, rate)[0].url;
+    var url = pack ? pack.url : getProviders(text, rate)[0].url;
     try {
       fetch(url, { cache: "force-cache" }).catch(function () {});
     } catch (e) {}
@@ -160,14 +207,27 @@
       /* 先停掉旧的，防止叠加 */
       if (cur) { safeStop(cur); cur = null; }
 
-      var list = getProviders(String(text).trim(), rate);
+      var trimmed = String(text).trim();
+      var pack = packInfo(trimmed);
+      var localList = pack ? [{ url: pack.url, fitRate: true, local: true }] : null;
+      var list = localList || getProviders(trimmed, rate);
       var i = 0;
       var mySeq = ++seq;
       var started = false;
 
       function attempt() {
         if (mySeq !== seq) { resolve(false); return; }
-        if (i >= list.length) { resolve(false); return; }
+        if (i >= list.length) {
+          /* 本地语音包文件缺失/损坏时，再退回在线音源 */
+          if (localList && list === localList) {
+            list = getProviders(trimmed, rate);
+            i = 0;
+            attempt();
+            return;
+          }
+          resolve(false);
+          return;
+        }
         var item = list[i++];
         var url = item.url;
         var a = new Audio();
@@ -181,14 +241,23 @@
         }, 4000);
         var playTimer = null;
 
+        var rateUsed = 1;
         a.oncanplay = function () {
           if (settled || started || mySeq !== seq) return;
           if (hardMuted) { safeStop(a); return; }  /* 强制静音中，直接停掉 */
           started = true;
           clearTimeout(loadTimer);
-          /* 有道等接口不支持语速参数，用播放速率补上 */
+          /* 本地语音包与有道等接口不支持语速参数，用播放速率补上
+             保持音高不变，听感仍是同一个人声 */
           if (item.fitRate) {
-            try { a.playbackRate = Math.max(0.6, Math.min(1.4, rate || 1)); } catch (e) {}
+            try {
+              a.preservesPitch = true;
+              a.mozPreservesPitch = true;
+              a.webkitPreservesPitch = true;
+            } catch (e) {}
+            var lim = item.local ? [0.5, 1.6] : [0.6, 1.4];
+            rateUsed = Math.max(lim[0], Math.min(lim[1], rate || 1));
+            try { a.playbackRate = rateUsed; } catch (e) {}
           }
           var p = a.play();
           if (p && p.catch) p.catch(function () {
@@ -198,7 +267,7 @@
           /* 兜底：以真实音频时长结束，避免 onended 不触发时"以为还在播" */
           var words = String(text).trim().split(/\s+/).length;
           var secs = (isFinite(a.duration) && a.duration > 0.3)
-            ? a.duration
+            ? a.duration / rateUsed
             : Math.max(1.2, words / (2.2 * (rate || 1)));
           playTimer = setTimeout(function () {
             if (mySeq !== seq) return;
@@ -232,6 +301,12 @@
     speak: play,
     speakWord: function (word) { return play(word, 0.85); },
     prefetch: prefetch,
+    hasPack: hasPack,
+    packReady: function () { return !!(window.AudioPack && window.AudioPack.index); },
+    packLabel: function () {
+      if (!window.AudioPack) return "";
+      return (PACK_LABELS[packVoiceKey()] || PACK_LABELS["us-male"]) + "（固定音色）";
+    },
     stop: stop,
     hardMute: hardMute,
     hardUnmute: hardUnmute,
