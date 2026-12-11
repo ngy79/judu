@@ -1312,7 +1312,15 @@
     /* 练习工具条 */
     $("pBack").addEventListener("click", function () { window.Practice.close(); });
     $("btnPrev").addEventListener("click", function () { window.Practice.prev(); });
-    $("btnNext").addEventListener("click", function () { window.Practice.next(); });
+    $("btnNext").addEventListener("click", function () {
+      var st = window.Practice.state;
+      /* 练习中这颗按钮就是「提交」：一次判完整句对错 */
+      if (st && st.open && st.mode === "dictation" && !st.unitDone) {
+        window.Practice.submit();
+        return;
+      }
+      window.Practice.next();
+    });
     $("btnReplay").addEventListener("click", function () { window.Practice.replay(); });
     $("btnStagePlay").addEventListener("click", function () { window.Practice.speakWords(); });
     $("btnWordLook").addEventListener("click", function () { window.Practice.lookupCurrent(); });

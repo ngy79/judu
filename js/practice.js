@@ -398,11 +398,9 @@
     if (slot && slot.typed.length) {
       slot.typed = slot.typed.slice(0, -1);
       slot.wrong = false;
-    } else if (P.active > 0) {
+    } else if (P.active > 0 && !P.slots[P.active - 1].right) {
+      /* 空格只是换词、不判对错，所以这里的回退也不会把已对的词清掉 */
       P.active--;
-      P.slots[P.active].right = false;
-      P.slots[P.active].wrong = false;
-      P.slots[P.active].typed = "";
     }
     sfx();
     paintUnit();
@@ -437,9 +435,19 @@
   function commitUnit(all) {
     var u = curUnit();
     if (!u || P.unitDone) return;
-    /* Enter = 整句提交校验；空格 = 确认当前单词 */
+    /* Enter/提交 = 整句判对错；空格 = 只换到下一个词，不判对错 */
     if (all) { checkAll(); return; }
-    commitWord();
+    nextWord();
+  }
+
+  /* 空格：不判对错，直接移到下一个还没答对的词 */
+  function nextWord() {
+    var u = curUnit();
+    if (!u || P.unitDone) return;
+    var next = P.active + 1;
+    while (next < P.slots.length && P.slots[next].right) next++;
+    if (next < P.slots.length) P.active = next;
+    paintUnit();
   }
 
   /* ---------------- 移动端：软键盘承接 ---------------- */
@@ -457,56 +465,38 @@
     try { t.value = ""; t.focus({ preventScroll: true }); } catch (e2) { try { t.focus(); } catch (e3) {} }
   }
 
-  function commitWord() {
-    var slot = P.slots[P.active];
-    var tk = P.tokens[P.active];
-    if (!slot || slot.right) return;
-    if (!slot.typed.trim()) return;
-
-    if (same(slot.typed, tk.core)) {
-      slot.right = true;
-      slot.wrong = false;
-      sfx();
-      /* 跳到下一个需要填的词（跳过已自动填好的功能词） */
-      var nextIdx = P.active + 1;
-      while (nextIdx < P.slots.length && P.slots[nextIdx].right) nextIdx++;
-      if (nextIdx < P.slots.length) {
-        P.active = nextIdx;
-        paintUnit();
-      } else {
-        paintUnit();
-        correctUnit();
-      }
-    } else {
-      slot.wrong = true;
-      P.wrongCount++;
-      sfx();
-      paintUnit();
-      unitShake();
-    }
-  }
-
+  /* 提交整句：一次性判对错，对的变绿、错的/空着的变红 */
   function checkAll() {
+    var u = curUnit();
+    if (!u || P.unitDone) return;
     P.submitCount++;
-    var allRight = true;
+    var bad = 0;
+    var firstBad = -1;
+
     P.slots.forEach(function (slot, i) {
       if (slot.right) return;
       if (slot.typed && same(slot.typed, P.tokens[i].core)) {
         slot.right = true;
         slot.wrong = false;
-      } else if (slot.typed) {
-        slot.wrong = true;
-        allRight = false;
       } else {
-        allRight = false;
+        slot.wrong = true;
+        bad++;
+        if (firstBad < 0) firstBad = i;
       }
     });
-    paintUnit();
-    if (allRight) correctUnit();
-    else {
-      setFeedback(false, "还有单词没写对，再听一遍？");
-      if (window.Store.state.settings.sfxOnError) window.Sfx.error();
+
+    if (!bad) {
+      paintUnit();
+      correctUnit();
+      return;
     }
+
+    P.wrongCount += bad;
+    if (firstBad > -1) P.active = firstBad;
+    paintUnit();
+    setFeedback(false, bad + " 个词不对，红色的改完再提交");
+    if (window.Store.state.settings.sfxOnError) window.Sfx.error();
+    focusTyper();
   }
 
   function finishAll() {
@@ -790,6 +780,7 @@
     renderScene();
     renderGrammar();
     updateModeTag();
+    setDockNextLabel("提交");
 
     var st0 = window.Store.state.settings;
     var hint = $("unitHint");
@@ -832,15 +823,23 @@
 
       if (slot.right || P.revealed) {
         s.textContent = tk.core + (P.revealed ? tk.punct : "");
-      } else if (i === P.active && !P.unitDone) {
-        s.textContent = slot.typed;
-        var caret = document.createElement("i");
-        caret.className = "uc-caret";
-        s.appendChild(caret);
+      } else {
+        /* 整句连续输入：每个词都显示已输入的内容，不再只显示当前格 */
+        s.textContent = slot.typed || "";
+        if (i === P.active && !P.unitDone) {
+          var caret = document.createElement("i");
+          caret.className = "uc-caret";
+          s.appendChild(caret);
+        }
       }
 
       s.addEventListener("click", function () {
         if (P.unitDone || slot.right) return;
+        /* 提交后点红色的词 = 清掉重打 */
+        if (P.submitCount > 0 && slot.wrong && slot.typed) {
+          slot.typed = "";
+          slot.wrong = false;
+        }
         P.active = i;
         paintUnit();
         window.Speech.resume && window.Speech.resume();
@@ -867,11 +866,19 @@
     if (window.Store.state.settings.sfxOnError) window.Sfx.error();
   }
 
+  /* 底部主按钮：练习中是「提交」，答完变「下一题」 */
+  function setDockNextLabel(txt) {
+    var b = document.getElementById("btnNext");
+    var sp = b && b.querySelector("span");
+    if (sp) sp.textContent = txt;
+  }
+
   function correctUnit() {
     var u = curUnit();
     if (!u || P.unitDone) return;
     P.unitDone = true;
     P.finished = true;
+    setDockNextLabel("下一题");
 
     clearFeedback();
     $("udWord").textContent = u.text;
@@ -903,6 +910,7 @@
     P.wrongCount = 0;
     $("unitDone").hidden = true;
     $("practice").classList.remove("is-unit-done");
+    setDockNextLabel("提交");
     showPane("pane-unit");
     /* 三档统一：再练时把当前单元重新拆成逐词槽 */
     P.tokens = tokenize(u.text);
@@ -1446,6 +1454,7 @@
       renderUnit();
     }
     else {
+      setDockNextLabel("下一题");
       $("practice").classList.remove("is-unit");
       if (P.mode === "chunks") renderChunks();
       else if (P.mode === "blank") renderBlank();
@@ -1639,6 +1648,7 @@
     prev: prev,
     goto: goto,
     retry: retryUnit,
+    submit: function () { if (P.mode === "dictation") checkAll(); },
 
     replay: function () {
       if (!P.sentence) return;
