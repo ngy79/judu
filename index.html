@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>句读 · 整句听写</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2300A870'/%3E%3Ctext x='16' y='23' font-size='19' font-family='serif' fill='white' text-anchor='middle'%3E%E5%8F%A5%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/base.css?v=20261211a">
-<link rel="stylesheet" href="css/layout.css?v=20261211a">
-<link rel="stylesheet" href="css/practice.css?v=20261211a">
+<link rel="stylesheet" href="css/base.css?v=20261211b">
+<link rel="stylesheet" href="css/layout.css?v=20261211b">
+<link rel="stylesheet" href="css/practice.css?v=20261211b">
 <script>
   /* 兜底：脚本异常时也不要一直卡在骨架页 */
   setTimeout(function () {
@@ -60,6 +60,8 @@
   <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.4" y="4.6" width="17.2" height="14.8" rx="2"/><circle cx="8.6" cy="9.6" r="1.6"/><path d="M4.6 17.2 9.6 12l3.4 3.4 2.6-2.6 4.2 4.4"/></symbol>
   <symbol id="i-ipa" viewBox="0 0 24 24"><path d="M2.8 19.4 8.1 4.6h2.2l5.3 14.8"/><path d="M4.9 14.4h8.6"/><path d="M19 9.6a5.4 5.4 0 0 1 0 6.8"/><path d="M21.6 7.2a9 9 0 0 1 0 11.6"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3.8v12.4"/><path d="M7.4 11.6 12 16.2l4.6-4.6"/><path d="M4.4 20.2h15.2"/></symbol>
+  <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M6.4 3.6h11.2v17.2L12 16.4l-5.6 4.4z"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M8.6 3.6H3.6v5M15.4 3.6h5v5M8.6 20.4H3.6v-5M15.4 20.4h5v-5"/></symbol>
 </svg>
 
 <div class="nav-scrim" id="navScrim"></div>
@@ -641,7 +643,29 @@ My name is Li Ming. | 我叫李明。"></textarea>
 <div class="mask mask-sheet" id="maskPracticeMenu" hidden>
   <div class="sheet sheet-menu">
     <div class="handle"></div>
-    <div class="sh-t">更多操作</div>
+    <div class="sh-t">练习菜单</div>
+    <button class="sheet-row" id="pmMode">
+      <svg><use href="#i-grid"/></svg><span>切换练习模式</span><em id="pmModeVal">整句听写 · 高级</em>
+    </button>
+    <button class="sheet-row" id="pmContent">
+      <svg><use href="#i-book"/></svg><span>查看学习内容</span><em id="pmContentVal">›</em>
+    </button>
+    <button class="sheet-row" id="pmCatalog">
+      <svg><use href="#i-list"/></svg><span>课程目录</span><em id="pmCatalogVal">16 句</em>
+    </button>
+    <button class="sheet-row" id="pmFullscreen">
+      <svg><use href="#i-expand"/></svg><span>全屏模式</span><em id="pmFsVal">关闭</em>
+    </button>
+    <button class="sheet-row" id="pmFeedback">
+      <svg><use href="#i-article"/></svg><span>反馈问题</span><em>›</em>
+    </button>
+    <button class="sheet-row" id="pmReset">
+      <svg><use href="#i-refresh"/></svg><span>重置游戏</span><em>›</em>
+    </button>
+    <button class="sheet-row" id="pmExit">
+      <svg><use href="#i-left"/></svg><span>退出</span><em>›</em>
+    </button>
+    <div class="sheet-sep"><span>快捷操作</span></div>
     <button class="sheet-row" id="btnGrammarToggle">
       <svg><use href="#i-bulb"/></svg><span>语法提示</span><em>显示 / 隐藏</em>
     </button>
@@ -653,6 +677,108 @@ My name is Li Ming. | 我叫李明。"></textarea>
     </button>
     <button class="sheet-row sheet-row-plain" data-close="maskPracticeMenu">
       <span>收起</span>
+    </button>
+  </div>
+</div>
+
+<!-- 查看学习内容：整课句子列表 + 语法结构开关 -->
+<div class="mask mask-sheet" id="maskStudy" hidden>
+  <div class="sheet sheet-study">
+    <div class="handle"></div>
+    <div class="study-head">
+      <div>
+        <h2>学习内容</h2>
+        <p id="studySub"></p>
+      </div>
+      <button class="icon-btn" data-close="maskStudy"><svg><use href="#i-close"/></svg></button>
+    </div>
+    <div class="study-toolbar">
+      <div class="study-toolbar-main">
+        <b>语法结构</b>
+        <small>开启后句内按语法角色着色</small>
+      </div>
+      <button class="switch" id="studyGrammarSw" role="switch" aria-label="语法结构"></button>
+    </div>
+    <div class="study-list" id="studyList"></div>
+  </div>
+</div>
+
+<!-- 单句语法详情 -->
+<div class="mask mask-sheet" id="maskSentenceDetail" hidden>
+  <div class="sheet sheet-detail">
+    <div class="handle"></div>
+    <div class="study-head">
+      <div>
+        <h2 id="sdTitle">句子语法详情</h2>
+        <p id="sdSub"></p>
+      </div>
+      <button class="icon-btn" data-close="maskSentenceDetail"><svg><use href="#i-close"/></svg></button>
+    </div>
+    <p class="sd-en" id="sdEn"></p>
+    <p class="sd-zh" id="sdZh"></p>
+    <div class="sd-actions">
+      <button class="sd-btn" id="sdSpeak"><svg><use href="#i-volume"/></svg>发音</button>
+      <button class="sd-btn" id="sdFav"><svg><use href="#i-bookmark"/></svg>收藏</button>
+      <button class="sd-btn" id="sdPractice"><svg><use href="#i-play"/></svg>回到这句</button>
+    </div>
+    <div class="sd-sec">
+      <h3>语法骨架</h3>
+      <div class="sd-skeleton" id="sdSkeleton"></div>
+    </div>
+    <div class="sd-sec" id="sdChunksSec">
+      <h3>语块拆解</h3>
+      <div class="gs-inner" id="sdChunks"></div>
+    </div>
+    <div class="sd-sec">
+      <h3>逐词音标 / 释义</h3>
+      <div class="sd-words" id="sdWords"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 反馈问题 -->
+<div class="mask mask-sheet" id="maskFeedback" hidden>
+  <div class="sheet sheet-feedback">
+    <div class="handle"></div>
+    <div class="study-head">
+      <div>
+        <h2>反馈问题</h2>
+        <p>卡住、没声音、内容有误，都可以告诉我们</p>
+      </div>
+      <button class="icon-btn" data-close="maskFeedback"><svg><use href="#i-close"/></svg></button>
+    </div>
+    <div class="fb-meta" id="fbMeta"></div>
+    <textarea class="fb-text" id="fbText" placeholder="描述一下你遇到的问题，例如：点播放没有声音 / 这一句答案似乎不对…"></textarea>
+    <button class="sheet-cta" id="fbSubmit">提交反馈</button>
+  </div>
+</div>
+
+<!-- 重置确认 -->
+<div class="mask" id="maskResetConfirm" hidden>
+  <div class="modal modal-confirm">
+    <div class="confirm-icon"><svg><use href="#i-refresh"/></svg></div>
+    <h2>重置游戏</h2>
+    <p>重置游戏将清除当前课程的练习进度，确定要重置吗？</p>
+    <div class="confirm-actions">
+      <button class="btn btn-ghost" data-close="maskResetConfirm">取消</button>
+      <button class="btn btn-primary" id="rsConfirm">确定重置</button>
+    </div>
+  </div>
+</div>
+
+<!-- 退出练习 -->
+<div class="mask mask-sheet" id="maskExit" hidden>
+  <div class="sheet sheet-menu">
+    <div class="handle"></div>
+    <div class="sh-t">退出练习</div>
+    <button class="sheet-row" id="exitHome">
+      <svg><use href="#i-home"/></svg><span>返回首页</span><em>›</em>
+    </button>
+    <button class="sheet-row" id="exitContinue">
+      <svg><use href="#i-play"/></svg><span>继续学习</span><em>›</em>
+    </button>
+    <button class="sheet-row sheet-row-plain" data-close="maskExit">
+      <span>关闭</span>
     </button>
   </div>
 </div>
@@ -760,20 +886,20 @@ My name is Li Ming. | 我叫李明。"></textarea>
 
 <div class="toast" id="toast"></div>
 
-<script defer src="js/data.js?v=20261211a"></script>
-<script defer src="js/scenery.js?v=20261211a"></script>
-<script defer src="js/dict.js?v=20261211a"></script>
-<script defer src="js/phonetics.js?v=20261211a"></script>
-<script defer src="js/store.js?v=20261211a"></script>
-<script defer src="js/sfx.js?v=20261211a"></script>
-<script defer src="js/webtts.js?v=20261211a"></script>
-<script defer src="js/speech.js?v=20261211a"></script>
-<script defer src="js/grammar.js?v=20261211a"></script>
-<script defer src="js/practice.js?v=20261211a"></script>
-<script defer src="js/vkbd.js?v=20261211a"></script>
-<script defer src="js/settings.js?v=20261211a"></script>
-<script defer src="js/importer.js?v=20261211a"></script>
-<script defer src="js/ui.js?v=20261211a"></script>
-<script defer src="js/app.js?v=20261211a"></script>
+<script defer src="js/data.js?v=20261211b"></script>
+<script defer src="js/scenery.js?v=20261211b"></script>
+<script defer src="js/dict.js?v=20261211b"></script>
+<script defer src="js/phonetics.js?v=20261211b"></script>
+<script defer src="js/store.js?v=20261211b"></script>
+<script defer src="js/sfx.js?v=20261211b"></script>
+<script defer src="js/webtts.js?v=20261211b"></script>
+<script defer src="js/speech.js?v=20261211b"></script>
+<script defer src="js/grammar.js?v=20261211b"></script>
+<script defer src="js/practice.js?v=20261211b"></script>
+<script defer src="js/vkbd.js?v=20261211b"></script>
+<script defer src="js/settings.js?v=20261211b"></script>
+<script defer src="js/importer.js?v=20261211b"></script>
+<script defer src="js/ui.js?v=20261211b"></script>
+<script defer src="js/app.js?v=20261211b"></script>
 </body>
 </html>

@@ -29,20 +29,29 @@
   /* ===========================================================
      mask
      =========================================================== */
+  /* 从练习页弹出的面板：打开时先收起内置键盘，关闭后再叫回来 */
+  var PRACTICE_MASKS = {
+    maskSettings: 1, maskPracticeMenu: 1, maskStudy: 1, maskSentenceDetail: 1,
+    maskFeedback: 1, maskResetConfirm: 1, maskExit: 1, maskMode: 1, maskList: 1
+  };
+
   function openMask(id) {
     var m = $(id);
     if (!m) return;
     m.hidden = false;
     document.body.style.overflow = "hidden";
+    if (PRACTICE_MASKS[id] && window.VKeyboard) {
+      try { window.VKeyboard.dismiss(); } catch (e) {}
+    }
   }
   function closeMask(id) {
     var m = $(id);
     if (!m) return;
     m.hidden = true;
     if (!$("practice") || $("practice").hidden) document.body.style.overflow = "";
-    /* 从练习页打开设置：关闭后把内置键盘叫回来 */
-    if (id === "maskSettings" && window.VKeyboard &&
-        window.Practice && window.Practice.state.open &&
+    /* 从练习页打开的面板：关闭后把内置键盘叫回来 */
+    if (PRACTICE_MASKS[id] && window.VKeyboard && window.Practice &&
+        window.Practice.state.open &&
         window.Practice.state.mode === "dictation") {
       window.VKeyboard.setLocked(true);
       window.VKeyboard.show();
@@ -770,14 +779,15 @@
     $("mdLevelDesc").textContent = cur.d;
   }
 
-  function openModeModal(courseId, idx) {
+  function openModeModal(courseId, idx, mode, level) {
     pickCourse = courseId || window.Store.state.lastCourse || "c1";
     pickIdx = idx || 0;
-    pickMode = window.Store.state.lastMode || "dictation";
+    pickMode = mode || window.Store.state.lastMode || "dictation";
     var m = window.Practice.modeById(pickMode);
-    pickLevel = m.levels[0].id;
+    pickLevel = (level && m.levels.some(function (l) { return l.id === level; }))
+      ? level : m.levels[0].id;
     /* 记住上次选的听写难度，下次打开默认停在同一档 */
-    if (pickMode === "dictation" && window.Store.state.lastDictLevel) {
+    if (!level && pickMode === "dictation" && window.Store.state.lastDictLevel) {
       var lastLv = window.Store.state.lastDictLevel;
       if (m.levels.some(function (l) { return l.id === lastLv; })) pickLevel = lastLv;
     }
@@ -1120,15 +1130,267 @@
     var prog = window.Store.progressOf(p.course.id);
 
     p.course.sentences.forEach(function (s, i) {
-      var row = document.createElement("button");
+      var row = document.createElement("div");
       var done = (prog.done || []).indexOf(i) > -1;
       row.className = "sl-row" + (i === p.idx ? " is-on" : "") + (done ? " is-done" : "");
-      row.innerHTML =
+
+      var main = document.createElement("button");
+      main.className = "sl-main";
+      main.innerHTML =
         '<span class="sl-num">' + (done && i !== p.idx ? "✓" : i + 1) + "</span>" +
         '<span class="sl-txt"><b>' + esc(s.en) + "</b><small>" + esc(s.zh || "") + "</small></span>";
-      row.addEventListener("click", function () { window.Practice.goto(i); });
+      main.addEventListener("click", function () { window.Practice.goto(i); });
+
+      var spk = document.createElement("button");
+      spk.className = "sl-spk";
+      spk.title = "朗读这句";
+      spk.innerHTML = '<svg><use href="#i-volume"/></svg>';
+      spk.addEventListener("click", function (e) {
+        e.stopPropagation();
+        window.Speech.resume && window.Speech.resume();
+        window.Speech.speak(s.en);
+      });
+
+      row.appendChild(main);
+      row.appendChild(spk);
       host.appendChild(row);
     });
+  }
+
+  /* ===========================================================
+     查看学习内容（第二批）
+     =========================================================== */
+  var studyDetailIdx = 0;
+
+  function sentenceChunks(s) {
+    if (s.chunks && s.chunks.length) return s.chunks;
+    return window.Grammar ? window.Grammar.inferChunks(s.en) : [];
+  }
+
+  /* 按语法词块给整句着色（保留原句的逗号、空格等标点） */
+  function studyEnHtml(s, withGrammar) {
+    if (!withGrammar) return esc(s.en);
+    var cs = sentenceChunks(s);
+    if (!cs.length) return esc(s.en);
+    var tones = (window.Grammar && window.Grammar.TONES) || ["mint", "pink", "blue", "violet", "amber"];
+    var en = String(s.en || "");
+    var cursor = 0;
+    var html = "";
+
+    cs.forEach(function (c, i) {
+      var tone = c.tone || tones[i % tones.length];
+      var text = (c.parts || [{ t: c.text || "" }]).map(function (p) { return p.t; }).join(" ");
+      var at = text ? en.indexOf(text, cursor) : -1;
+      if (at < 0) {
+        if (html && !/\s$/.test(html)) html += " ";
+        html += '<span class="tone-' + tone + '">' + esc(text) + "</span>";
+        return;
+      }
+      html += esc(en.slice(cursor, at));
+      html += '<span class="tone-' + tone + '">' + esc(en.slice(at, at + text.length)) + "</span>";
+      cursor = at + text.length;
+    });
+    html += esc(en.slice(cursor));
+    return html;
+  }
+
+  function renderStudyList() {
+    var host = $("studyList");
+    var p = window.Practice.state;
+    if (!host || !p.course) return;
+    var show = window.Store.state.settings.showGrammar !== false;
+    var total = (p.course.sentences || []).length;
+    $("studySub").textContent = (p.course.title || "本课") + " · 共 " + total + " 句";
+    $("studyGrammarSw").classList.toggle("is-on", show);
+    host.innerHTML = "";
+
+    (p.course.sentences || []).forEach(function (s, i) {
+      var done = (window.Store.progressOf(p.course.id).done || []).indexOf(i) > -1;
+      var row = document.createElement("div");
+      row.className = "study-row" + (i === p.idx ? " is-on" : "");
+
+      var main = document.createElement("button");
+      main.className = "study-main";
+      main.innerHTML =
+        '<span class="study-num">' + (done ? "✓" : i + 1) + "</span>" +
+        '<span class="study-txt">' +
+          '<span class="study-en">' + studyEnHtml(s, show) + "</span>" +
+          '<span class="study-zh">' + esc(s.zh || "") + "</span>" +
+        "</span>";
+      main.addEventListener("click", function () { openSentenceDetail(i); });
+
+      var tools = document.createElement("div");
+      tools.className = "study-tools";
+
+      var spk = document.createElement("button");
+      spk.className = "study-tool";
+      spk.title = "朗读这句";
+      spk.innerHTML = '<svg><use href="#i-volume"/></svg>';
+      spk.addEventListener("click", function (e) {
+        e.stopPropagation();
+        window.Speech.resume && window.Speech.resume();
+        window.Speech.speak(s.en);
+      });
+
+      var fav = document.createElement("button");
+      fav.className = "study-tool" + (window.Store.isFavorited(p.course.id, i) ? " is-on" : "");
+      fav.title = "收藏这句";
+      fav.innerHTML = '<svg><use href="#i-bookmark"/></svg>';
+      fav.addEventListener("click", function (e) {
+        e.stopPropagation();
+        var now = window.Store.toggleFavorite(p.course.id, i);
+        fav.classList.toggle("is-on", now);
+        toast(now ? "已加入收藏夹" : "已取消收藏");
+      });
+
+      tools.appendChild(spk);
+      tools.appendChild(fav);
+      row.appendChild(main);
+      row.appendChild(tools);
+      host.appendChild(row);
+    });
+  }
+
+  function openStudyContent() {
+    renderStudyList();
+    openMask("maskStudy");
+  }
+
+  function syncDetailFav() {
+    var p = window.Practice.state;
+    if (!p.course) return;
+    var fav = window.Store.isFavorited(p.course.id, studyDetailIdx);
+    var b = $("sdFav");
+    b.classList.toggle("is-on", fav);
+    b.innerHTML = '<svg><use href="#i-bookmark"/></svg>' + (fav ? "已收藏" : "收藏");
+  }
+
+  function openSentenceDetail(i) {
+    var p = window.Practice.state;
+    if (!p.course || !p.course.sentences[i]) return;
+    studyDetailIdx = i;
+    var s = p.course.sentences[i];
+    var cs = sentenceChunks(s);
+
+    $("sdSub").textContent = (p.course.title || "本课") + " · 第 " + (i + 1) + " / " + p.course.sentences.length + " 句";
+    $("sdEn").textContent = s.en;
+    $("sdZh").textContent = s.zh || "";
+
+    $("sdSkeleton").innerHTML = cs.length
+      ? cs.map(function (c) { return '<span class="sd-skel">' + esc(c.role || "语块") + "</span>"; }).join("")
+      : '<span class="sd-skel">暂无语法标注</span>';
+
+    var chunksSec = $("sdChunksSec");
+    if (cs.length && window.Grammar) {
+      chunksSec.hidden = false;
+      window.Grammar.renderStrip(cs, $("sdChunks"));
+    } else if (chunksSec) {
+      chunksSec.hidden = true;
+    }
+
+    var words = [];
+    cs.forEach(function (c) {
+      (c.parts || []).forEach(function (part) { if (part.t) words.push(part); });
+    });
+    $("sdWords").innerHTML = words.length
+      ? words.map(function (w) {
+          return '<div class="sd-word"><b>' + esc(w.t) + "</b><i>" + esc(w.ipa || "") +
+            "</i><span>" + esc(w.zh || "") + "</span></div>";
+        }).join("")
+      : '<div class="sd-word"><b>' + esc(s.en) + "</b><i></i><span>" + esc(s.zh || "") + "</span></div>";
+
+    syncDetailFav();
+    openMask("maskSentenceDetail");
+  }
+
+  /* ===========================================================
+     练习菜单（第二批）：模式 / 全屏 / 反馈 / 重置 / 退出
+     =========================================================== */
+  function practiceModeLabel() {
+    var p = window.Practice.state;
+    var m = window.Practice.modeById(p.mode);
+    var lv = m.levels.filter(function (x) { return x.id === p.level; })[0] || m.levels[0];
+    return m.name + " · " + lv.b;
+  }
+
+  function fsOn() {
+    return !!(document.fullscreenElement || document.webkitFullscreenElement);
+  }
+
+  function syncFsVal() {
+    var el = $("pmFsVal");
+    if (el) el.textContent = fsOn() ? "已开启" : "关闭";
+  }
+
+  function syncPracticeMenu() {
+    var p = window.Practice.state;
+    if (!p.course) return;
+    $("pmModeVal").textContent = practiceModeLabel();
+    $("pmCatalogVal").textContent = (p.course.sentences || []).length + " 句";
+    syncFsVal();
+  }
+
+  function toggleFullscreen() {
+    if (!fsOn()) {
+      var el = document.documentElement;
+      var fn = el.requestFullscreen || el.webkitRequestFullscreen;
+      if (!fn) { toast("当前浏览器不支持全屏，iPhone 可“添加到主屏幕”后全屏使用"); return; }
+      var r = fn.call(el);
+      if (r && r.catch) r.catch(function () { toast("全屏被浏览器拦截了"); });
+      toast("已进入全屏，按 Esc 退出");
+    } else {
+      var ex = document.exitFullscreen || document.webkitExitFullscreen;
+      if (ex) ex.call(document);
+    }
+    setTimeout(syncFsVal, 260);
+  }
+
+  function openFeedback() {
+    var p = window.Practice.state;
+    if (!p.course) return;
+    var total = (p.course.sentences || []).length;
+    var sent = String((p.sentence && p.sentence.en) || "");
+    var chips = [
+      "课程：" + (p.course.title || ""),
+      "第 " + (p.idx + 1) + " / " + total + " 句",
+      "模式：" + practiceModeLabel(),
+      "句子：" + (sent.length > 34 ? sent.slice(0, 34) + "…" : sent)
+    ];
+    $("fbMeta").innerHTML = chips.map(function (c) {
+      return '<span class="fb-chip" title="' + esc(c) + '">' + esc(c) + "</span>";
+    }).join("");
+    openMask("maskFeedback");
+  }
+
+  function submitFeedback() {
+    var p = window.Practice.state;
+    var text = ($("fbText").value || "").trim();
+    if (text.length < 4) { toast("先写几句问题描述吧"); return; }
+    var arr = (window.Store.state.feedback || []).slice();
+    arr.push({
+      ts: Date.now(),
+      courseId: p.course ? p.course.id : "",
+      courseTitle: p.course ? p.course.title : "",
+      idx: p.idx,
+      sentence: (p.sentence && p.sentence.en) || "",
+      mode: p.mode,
+      level: p.level,
+      text: text
+    });
+    window.Store.set("feedback", arr);
+    $("fbText").value = "";
+    closeMask("maskFeedback");
+    toast("反馈已提交，谢谢你的帮助");
+  }
+
+  function resetCurrentCourse() {
+    var p = window.Practice.state;
+    if (!p.course) return;
+    var opts = { courseId: p.course.id, idx: 0, mode: p.mode, level: p.level };
+    window.Store.resetCourse(p.course.id);
+    closeMask("maskResetConfirm");
+    window.Practice.open(opts);
+    toast("进度已重置，从第 1 句重新开始");
   }
 
   /* ===========================================================
@@ -1352,7 +1614,82 @@
       closeMask("maskPracticeMenu");
       window.Practice.master();
     });
-    $("pMenuBtn").addEventListener("click", function () { openMask("maskPracticeMenu"); });
+    $("pMenuBtn").addEventListener("click", function () {
+      syncPracticeMenu();
+      openMask("maskPracticeMenu");
+    });
+
+    /* ---------- 第二批：练习菜单 7 项 ---------- */
+    $("pmMode").addEventListener("click", function () {
+      var p = window.Practice.state;
+      if (!p.course) return;
+      closeMask("maskPracticeMenu");
+      openModeModal(p.course.id, p.idx, p.mode, p.level);
+    });
+    $("pmContent").addEventListener("click", function () {
+      closeMask("maskPracticeMenu");
+      openStudyContent();
+    });
+    $("pmCatalog").addEventListener("click", function () {
+      closeMask("maskPracticeMenu");
+      renderSentenceList();
+      openMask("maskList");
+    });
+    $("pmFullscreen").addEventListener("click", function () {
+      closeMask("maskPracticeMenu");
+      toggleFullscreen();
+    });
+    $("pmFeedback").addEventListener("click", function () {
+      closeMask("maskPracticeMenu");
+      openFeedback();
+    });
+    $("pmReset").addEventListener("click", function () {
+      closeMask("maskPracticeMenu");
+      openMask("maskResetConfirm");
+    });
+    $("pmExit").addEventListener("click", function () {
+      closeMask("maskPracticeMenu");
+      openMask("maskExit");
+    });
+    $("exitHome").addEventListener("click", function () {
+      closeMask("maskExit");
+      window.Practice.close();
+      go("home");
+    });
+    $("exitContinue").addEventListener("click", function () {
+      closeMask("maskExit");
+    });
+
+    /* 学习内容：语法结构开关 + 单句详情 */
+    $("studyGrammarSw").addEventListener("click", function () {
+      window.Practice.toggleGrammar();
+      renderStudyList();
+    });
+    $("sdSpeak").addEventListener("click", function () {
+      var p = window.Practice.state;
+      var s = p.course && p.course.sentences[studyDetailIdx];
+      if (!s) return;
+      window.Speech.resume && window.Speech.resume();
+      window.Speech.speak(s.en);
+    });
+    $("sdFav").addEventListener("click", function () {
+      var p = window.Practice.state;
+      if (!p.course) return;
+      var now = window.Store.toggleFavorite(p.course.id, studyDetailIdx);
+      syncDetailFav();
+      toast(now ? "已加入收藏夹" : "已取消收藏");
+    });
+    $("sdPractice").addEventListener("click", function () {
+      closeMask("maskSentenceDetail");
+      closeMask("maskStudy");
+      window.Practice.goto(studyDetailIdx);
+    });
+
+    /* 反馈 / 重置 */
+    $("fbSubmit").addEventListener("click", submitFeedback);
+    $("rsConfirm").addEventListener("click", resetCurrentCourse);
+    document.addEventListener("fullscreenchange", syncFsVal);
+    document.addEventListener("webkitfullscreenchange", syncFsVal);
     $("pTitle").addEventListener("click", function () { renderSentenceList(); openMask("maskList"); });
     $("pList").addEventListener("click", function () { renderSentenceList(); openMask("maskList"); });
 

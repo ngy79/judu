@@ -187,6 +187,14 @@
       persist(); emit();
     },
 
+    /* 重置某门课的练习进度（收藏 / 生词本保留） */
+    resetCourse: function (courseId) {
+      if (state.progress[courseId]) {
+        delete state.progress[courseId];
+        persist(); emit();
+      }
+    },
+
     /* ---------- 收藏 ---------- */
     favKey: function (courseId, idx) { return courseId + "|" + idx; },
     isFavorited: function (courseId, idx) {
