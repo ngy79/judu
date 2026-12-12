@@ -446,6 +446,7 @@
 .feedback svg { width: 15px; height: 15px; }
 .feedback.ok { background: var(--brand-soft); color: var(--brand-deep); }
 .feedback.err { background: var(--rose-soft); color: #C23C34; }
+.feedback.hint { background: var(--amber-soft); color: var(--amber); }
 
 .answer-reveal {
   margin-top: 22px;

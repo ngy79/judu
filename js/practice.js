@@ -259,9 +259,11 @@
 
   function setFeedback(ok, text) {
     var f = $("feedback");
+    var cls = ok === true ? "ok" : (ok === "hint" ? "hint" : "err");
+    var icon = cls === "ok" ? "i-check" : (cls === "hint" ? "i-bulb" : "i-close");
     f.hidden = false;
-    f.className = "feedback " + (ok ? "ok" : "err");
-    f.innerHTML = '<svg><use href="#' + (ok ? "i-check" : "i-close") + '"/></svg><span>' + text + "</span>";
+    f.className = "feedback " + cls;
+    f.innerHTML = '<svg><use href="#' + icon + '"/></svg><span>' + text + "</span>";
   }
 
   /* ===========================================================
@@ -588,8 +590,18 @@
 
   function showReveal() {
     var r = $("answerReveal");
-    $("arEn").textContent = P.sentence.en;
-    $("arZh").textContent = P.sentence.zh || "";
+    var en = P.sentence.en || "";
+    var zh = P.sentence.zh || "";
+    /* 单词/词组阶段只揭示当前单元，别把整句答案提前泄露出来 */
+    if (P.mode === "dictation") {
+      var u = curUnit();
+      if (u && u.kind !== "sentence") {
+        en = u.text || en;
+        zh = u.zh || "";
+      }
+    }
+    $("arEn").textContent = en;
+    $("arZh").textContent = zh;
     r.hidden = false;
   }
 
@@ -1787,7 +1799,7 @@
       }
       showReveal();
       window.Store.markDone(P.course.id, P.idx, false, P.mode);
-      setFeedback(false, "已显示答案，再听一遍试试");
+      setFeedback("hint", "已显示答案，再听一遍试试");
     },
 
     setImage: function (src) {
