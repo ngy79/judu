@@ -1186,7 +1186,13 @@
     clearFeedback();
     renderTapWords($("udWord"), u.text, $("udMeaning"));
     $("udWord").classList.toggle("is-long", u.text.length > 16);
-    $("udZh").textContent = u.zh || "";
+    /* 单词单元：释义行已带音标+中文，就不要再重复一行 */
+    if (u.kind === "word") {
+      showTapMeaning($("udMeaning"), u.text);
+      $("udZh").textContent = $("udMeaning").hidden ? (u.zh || "") : "";
+    } else {
+      $("udZh").textContent = u.zh || "";
+    }
     $("udPillText").textContent = P.wrongCount > 0 ? "写错 " + P.wrongCount + " 次" : "一遍过";
     $("unitDone").hidden = false;
     $("pane-unit").hidden = true;
