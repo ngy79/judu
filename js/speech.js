@@ -497,13 +497,13 @@
       return once();
     },
 
-    /* 朗读一个单词（略慢，便于听清） */
+    /* 朗读一个单词（与句子同一语速，保证整段听感一致） */
     speakWord: function (word) {
       var st = (window.Store ? window.Store.state.settings : {}) || {};
       return utter(word, {
         accent: st.accent || "us",
         gender: st.gender || "male",
-        rate: Math.max(0.6, (st.rate || 1) * 0.88),
+        rate: st.rate || 1,
         pitch: st.pitch,
         voiceURI: st.voiceURI
       });
@@ -550,7 +550,7 @@
         return utter(c.text, {
           accent: (window.Store.state.settings.accent) || "us",
           gender: (window.Store.state.settings.gender) || "male",
-          rate: 0.94,
+          rate: (window.Store && window.Store.state.settings.rate) || 1,
           pitch: window.Store.state.settings.pitch,
           voiceURI: window.Store.state.settings.voiceURI
         }).then(function (ok) {

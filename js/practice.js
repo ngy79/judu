@@ -1182,7 +1182,7 @@
     /* 解除上一次 stop() 留下的 800ms 静音锁，否则这次自动读音会被直接吞掉 */
     if (window.Speech && window.Speech.resume) window.Speech.resume();
     if (u.kind === "word") window.Speech.speakWord(u.text);
-    else if (u.kind === "phrase") window.Speech.speakSequence([u.text], 0.92);
+    else if (u.kind === "phrase") window.Speech.speakSequence([u.text], st.rate || 1);
     else window.Speech.speakRepeated(P.sentence.en);
   }
 
@@ -1205,8 +1205,30 @@
   function playStage() {
     if (!P.sentence || !P.open) return;
     var texts = stageAudioTexts();
-    if (texts && texts.length) window.Speech.speakSequence(texts, 0.92);
+    var st = window.Store.state.settings;
+    if (texts && texts.length) window.Speech.speakSequence(texts, st.rate || 1);
     else window.Speech.speakRepeated(P.sentence.en);
+  }
+
+  /* 一句里所有会被朗读的文本：整句、每个单词、语法词块、合并后的词组 */
+  function audioTextsOfSentence(s) {
+    var out = [s.en];
+    tokenize(s.en).forEach(function (t) { if (t.core) out.push(t.core); });
+    var chunks = chunkUnitsOf(s);
+    chunks.forEach(function (u) { out.push(u.text); });
+    mergeShortChunks(chunks).forEach(function (u) { out.push(u.text); });
+    return out;
+  }
+
+  /* 预取当前句与下一句的全部音频：切换单元/句子时不再等网络 */
+  function warmAudio() {
+    if (!window.WebTTS || !window.WebTTS.preload || !P.course) return;
+    var list = [];
+    [P.idx, P.idx + 1].forEach(function (i) {
+      var s = (P.course.sentences || [])[i];
+      if (s) list = list.concat(audioTextsOfSentence(s));
+    });
+    try { window.WebTTS.preload(list); } catch (e) {}
   }
 
   /* 按阶段切换内置键盘：整句听写全程用内置键盘（单词阶段也要手动拼写） */
@@ -1774,6 +1796,7 @@
     if (P.idx < P.course.sentences.length - 1) {
       P.idx++;
       render();
+      warmAudio();
       playSentence();
     } else {
       toast("这一课练完了，换一课试试？");
@@ -1793,6 +1816,7 @@
     if (P.idx > 0) {
       P.idx--;
       render();
+      warmAudio();
       playSentence();
     }
   }
@@ -1802,6 +1826,7 @@
     /* 先关列表弹窗（会停掉旧声音），再渲染并播放新句子 */
     if (window.UI) window.UI.closeMask("maskList");
     if (P.mode === "dictation") {
+      warmAudio();
       P.unit = firstUnitOfSentence(i);
       window.Speech.resume && window.Speech.resume();
       enterUnit();
@@ -1809,6 +1834,7 @@
     }
     P.idx = i;
     render();
+    warmAudio();
     playSentence();
   }
 
@@ -1917,6 +1943,12 @@
 
       render();
       startTimer();
+      /* 音频预取：当前单元优先，其次当前句+下一句的全部单元 */
+      if (window.WebTTS && window.WebTTS.preload) {
+        var cu = (P.mode === "dictation") ? curUnit() : null;
+        if (cu && cu.text) window.WebTTS.preload([cu.text]);
+      }
+      warmAudio();
       /* 键盘随阶段自动切换：整句阶段用内置键盘，单词/词组阶段用系统输入框 */
       primeSpeech();               /* 手势内先唤醒语音引擎 */
       window.Speech.resume && window.Speech.resume();  /* 进入练习，解除静音锁确保自动播放正常 */
@@ -1967,8 +1999,14 @@
       window.Speech.stop();
       window.Speech.resume && window.Speech.resume();
       var words = P.tokens.map(function (t) { return t.core; }).filter(Boolean);
-      if (words.length) window.Speech.speakSequence(words, 0.9);
+      if (words.length) window.Speech.speakSequence(words, window.Store.state.settings.rate || 1);
       else playStage();
+    },
+
+    /* 预取一句的全部音频（整句+单词+词组），供首页/课程详情提前热身 */
+    preloadSentence: function (s) {
+      if (!s || !window.WebTTS || !window.WebTTS.preload) return;
+      try { window.WebTTS.preload(audioTextsOfSentence(s)); } catch (e) {}
     },
 
     toggleGrammar: function () {

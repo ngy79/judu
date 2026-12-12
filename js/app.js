@@ -31,6 +31,13 @@
     /* 触屏设备启用内置虚拟键盘（整句听写模式） */
     if (window.VKeyboard) window.VKeyboard.init();
 
+    /* 注册音频缓存 SW：语音包重复播放时直接读本地缓存，不再走网络 */
+    if ("serviceWorker" in navigator) {
+      try {
+        navigator.serviceWorker.register("sw.js").catch(function () {});
+      } catch (e) {}
+    }
+
     /* 首次交互解锁音频。
        注意：iOS 要求 speak 必须在用户手势的同步调用栈里第一次触发；
        用一个极短、静音的词比空字符串可靠得多。 */

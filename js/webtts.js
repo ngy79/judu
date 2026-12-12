@@ -20,6 +20,39 @@
   var hardMuted = false;  /* 强制静音：true 时所有 audio 都被 pause，且不允许新播放 */
   var shared = null;      /* 全局复用同一个 <audio>：手势内解锁一次，后续自动播放才不会被拦 */
 
+  /* ---------- WebAudio 即时播放 ----------
+     本地语音包的 MP3 提前 fetch 进内存并解码成 AudioBuffer，
+     播放时直接 start()，不再等网络；且 AudioContext 在手势内
+     resume 一次后，自动播放不受 <audio> 自动播放策略限制 */
+  var actx = null;
+  var curSrc = null;
+  var rawCache = {};       // url -> ArrayBuffer
+  var rawLoading = {};     // url -> Promise
+  var rawOrder = [];       // 控制内存：超出上限时丢弃最早的
+  var bufCache = {};       // url -> AudioBuffer
+  var bufLoading = {};     // url -> Promise
+  var bufOrder = [];
+  var blobUrls = {};       // url -> blob: URL（给 <audio> 回退路径用）
+
+  function dropBlobUrl(url) {
+    if (!blobUrls[url]) return;
+    try { URL.revokeObjectURL(blobUrls[url]); } catch (e) {}
+    delete blobUrls[url];
+  }
+
+  /* 手机上内存有限：只保留最近的音频，避免练得越久占用越大 */
+  function trimAudioCache() {
+    while (rawOrder.length > 300) {
+      var k = rawOrder.shift();
+      delete rawCache[k];
+      dropBlobUrl(k);
+    }
+    while (bufOrder.length > 80) {
+      var b = bufOrder.shift();
+      delete bufCache[b];
+    }
+  }
+
   /* 移动端自动播放策略只认「被手势解锁过的那一个 audio 元素」，
      每次 new Audio 都可能被静默拦截，所以全程复用同一个元素 */
   function audioEl() {
@@ -43,8 +76,11 @@
     return idx + "_" + rate + "_" + text;
   }
 
-  /* 用户手势内调用：播放一段静音，解锁移动端 <audio> 自动播放 */
+  /* 用户手势内调用：解锁移动端自动播放
+     - <audio>：播放一段静音
+     - AudioContext：resume，之后 WebAudio 可随时发声 */
   function unlock() {
+    resumeCtx();
     if (unlocked) return;
     unlocked = true;
     try {
@@ -55,7 +91,103 @@
       var p = a.play();
       if (p && p.catch) p.catch(function () {});
     } catch (e) {}
+    /* 手势内播一个 0 长度静音 buffer，彻底激活 AudioContext */
+    var ctx = audioCtx();
+    if (ctx) {
+      try {
+        var b = ctx.createBuffer(1, 1, 22050);
+        var s = ctx.createBufferSource();
+        s.buffer = b;
+        s.connect(ctx.destination);
+        s.start(0);
+      } catch (e) {}
+    }
   }
+
+  function audioCtx() {
+    if (actx) return actx;
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    try { actx = new AC(); } catch (e) { actx = null; }
+    return actx;
+  }
+
+  function resumeCtx() {
+    var ctx = audioCtx();
+    if (!ctx) return;
+    if (ctx.state === "suspended") {
+      try {
+        var p = ctx.resume();
+        if (p && p.catch) p.catch(function () {});
+      } catch (e) {}
+    }
+  }
+
+  function stopSource() {
+    if (!curSrc) return;
+    try { curSrc.onended = null; } catch (e) {}
+    try { curSrc.stop(); } catch (e) {}
+    try { curSrc.disconnect(); } catch (e) {}
+    curSrc = null;
+  }
+
+  /* 本地语音包：提前把 MP3 读进内存（ArrayBuffer），播放时才解码 */
+  function fetchRaw(url) {
+    if (rawCache[url]) return Promise.resolve(rawCache[url]);
+    if (rawLoading[url]) return rawLoading[url];
+    rawLoading[url] = fetch(url, { cache: "force-cache" }).then(function (r) {
+      if (!r.ok) throw new Error("http " + r.status);
+      return r.arrayBuffer();
+    }).then(function (ab) {
+      rawCache[url] = ab;
+      rawOrder.push(url);
+      trimAudioCache();
+      delete rawLoading[url];
+      return ab;
+    }, function (err) {
+      delete rawLoading[url];
+      throw err;
+    });
+    return rawLoading[url];
+  }
+
+  function decodeBuf(url) {
+    if (bufCache[url]) return Promise.resolve(bufCache[url]);
+    if (bufLoading[url]) return bufLoading[url];
+    var ctx = audioCtx();
+    if (!ctx) return Promise.reject(new Error("no audio context"));
+    bufLoading[url] = fetchRaw(url).then(function (ab) {
+      return new Promise(function (res, rej) {
+        var copy = ab.slice(0);   /* decodeAudioData 会 detach 原 buffer */
+        try {
+          var p = ctx.decodeAudioData(copy, res, rej);
+          if (p && p.then) p.then(res, rej);
+        } catch (e) { rej(e); }
+      });
+    }).then(function (buf) {
+      bufCache[url] = buf;
+      bufOrder.push(url);
+      trimAudioCache();
+      delete bufLoading[url];
+      return buf;
+    }, function (err) {
+      delete bufLoading[url];
+      throw err;
+    });
+    return bufLoading[url];
+  }
+
+  /* 预加载一组文本对应的本地音频（当前句 + 下一句的所有单元） */
+  function preload(texts) {
+    var seen = {};
+    (texts || []).forEach(function (t) {
+      var pack = packInfo(String(t || "").trim());
+      if (!pack || seen[pack.url] || rawCache[pack.url]) return;
+      seen[pack.url] = 1;
+      try { fetchRaw(pack.url).catch(function () {}); } catch (e) {}
+    });
+  }
+
 
   /* 从 URL 缓存取；没有则生成并存入
      返回 [{url, fitRate}]：fitRate=true 表示该接口不支持变速，
@@ -163,7 +295,7 @@
 
   function hasPack(text) { return !!packInfo(text); }
 
-  /* 预取：把音频提前拉进浏览器缓存，真正播放时几乎零等待 */
+  /* 预取：把音频提前拉进内存，真正播放时几乎零等待 */
   var prefetched = {};
   function prefetch(text, rate) {
     text = String(text || "").trim();
@@ -173,7 +305,11 @@
     var k = (pack ? "pack" : spd) + "_" + text;
     if (prefetched[k]) return;
     prefetched[k] = true;
-    var url = pack ? pack.url : getProviders(text, rate)[0].url;
+    if (pack) {
+      try { fetchRaw(pack.url).catch(function () {}); } catch (e) {}
+      return;
+    }
+    var url = getProviders(text, rate)[0].url;
     try {
       fetch(url, { cache: "force-cache" }).catch(function () {});
     } catch (e) {}
@@ -191,6 +327,7 @@
   function stop() {
     seq++;
     if (cur) { safeStop(cur); cur = null; }
+    stopSource();
     /* 暴力兜底：停掉页面上所有 <audio> 元素 */
     try {
       var audios = document.querySelectorAll("audio");
@@ -214,6 +351,145 @@
   }
 
   /* 依次尝试各 provider，某个能 canplay 就用它播放到底 */
+  function playAudioList(trimmed, rate, mySeq, resolve) {
+    var pack = packInfo(trimmed);
+    var localList = pack ? [{ url: pack.url, fitRate: true, local: true }] : null;
+    var list = localList || getProviders(trimmed, rate);
+    var i = 0;
+    var started = false;
+
+    function attempt() {
+      if (mySeq !== seq) { resolve(false); return; }
+      if (i >= list.length) {
+        /* 本地语音包文件缺失/损坏时，再退回在线音源 */
+        if (localList && list === localList) {
+          list = getProviders(trimmed, rate);
+          i = 0;
+          attempt();
+          return;
+        }
+        resolve(false);
+        return;
+      }
+      var item = list[i++];
+      var url = item.url;
+      var a = audioEl();
+      cur = a;
+      a.preload = "auto";
+      /* 复用同一个元素：恢复默认音量/语速，避免上一次的 0.01 解锁音量或倍速残留 */
+      try { a.muted = false; a.volume = 1; a.playbackRate = 1; } catch (e) {}
+      var settled = false;
+
+      /* 加载超时：4秒还没 canplay 就换下一个 */
+      var loadTimer = setTimeout(function () {
+        if (!started && !settled) { settled = true; safeStop(a); attempt(); }
+      }, 4000);
+      var playTimer = null;
+
+      var rateUsed = 1;
+      a.oncanplay = function () {
+        if (settled || started || mySeq !== seq) return;
+        if (hardMuted) { safeStop(a); return; }  /* 强制静音中，直接停掉 */
+        started = true;
+        clearTimeout(loadTimer);
+        /* 本地语音包与有道等接口不支持语速参数，用播放速率补上
+           保持音高不变，听感仍是同一个人声 */
+        if (item.fitRate) {
+          try {
+            a.preservesPitch = true;
+            a.mozPreservesPitch = true;
+            a.webkitPreservesPitch = true;
+          } catch (e) {}
+          var lim = item.local ? [0.5, 1.6] : [0.6, 1.4];
+          rateUsed = Math.max(lim[0], Math.min(lim[1], rate || 1));
+          try { a.playbackRate = rateUsed; } catch (e) {}
+        }
+        var p = a.play();
+        if (p && p.catch) p.catch(function () {
+          if (mySeq !== seq) return;
+          /* 自动播放被策略拦截：标记为未解锁，下一次用户点击时重新解锁 */
+          unlocked = false;
+          settled = true; clearTimeout(loadTimer); attempt();
+        });
+        /* 兜底：以真实音频时长结束，避免 onended 不触发时"以为还在播" */
+        var words = trimmed.split(/\s+/).length;
+        var secs = (isFinite(a.duration) && a.duration > 0.3)
+          ? a.duration / rateUsed
+          : Math.max(1.2, words / (2.2 * (rate || 1)));
+        playTimer = setTimeout(function () {
+          if (mySeq !== seq) return;
+          if (!settled) { settled = true; resolve(true); }
+        }, secs * 1000 + 400);
+      };
+      a.onended = function () {
+        if (mySeq !== seq) return;
+        if (settled) return;
+        settled = true; clearTimeout(loadTimer); clearTimeout(playTimer);
+        resolve(true);
+      };
+      a.onerror = function () {
+        if (mySeq !== seq) return;
+        if (settled || started) return;
+        settled = true; clearTimeout(loadTimer); attempt();
+      };
+      /* 内存里已有音频时直接用 blob，避免二次请求 */
+      var srcUrl = url;
+      if (rawCache[url]) {
+        if (!blobUrls[url]) {
+          try { blobUrls[url] = URL.createObjectURL(new Blob([rawCache[url]], { type: "audio/mpeg" })); } catch (e) {}
+        }
+        if (blobUrls[url]) srcUrl = blobUrls[url];
+      }
+      try { a.src = srcUrl; a.load(); }
+      catch (e) {
+        if (mySeq !== seq) return;
+        settled = true; clearTimeout(loadTimer); attempt();
+      }
+    }
+    attempt();
+  }
+
+  /* 本地语音包 + 默认语速：WebAudio 直接播放（零网络、零自动播放拦截） */
+  function playPackBuffer(trimmed, pack, rate, mySeq, resolve) {
+    var ctx = audioCtx();
+    if (!ctx) { playAudioList(trimmed, rate, mySeq, resolve); return; }
+    /* 手势内 resume 是异步的：等它完成再 start，否则会静音 */
+    var resumeP;
+    try {
+      resumeP = (ctx.state === "suspended") ? ctx.resume() : Promise.resolve();
+    } catch (e) {
+      resumeP = Promise.resolve();
+    }
+    decodeBuf(pack.url).then(function (buf) {
+      return resumeP.catch(function () {}).then(function () {
+        if (mySeq !== seq) { resolve(false); return; }
+        if (hardMuted) { resolve(false); return; }
+        if (ctx.state !== "running") {
+          /* AudioContext 无法解锁（非手势环境）→ 退回 <audio> */
+          playAudioList(trimmed, rate, mySeq, resolve);
+          return;
+        }
+        try {
+          var src = ctx.createBufferSource();
+          src.buffer = buf;
+          src.connect(ctx.destination);
+          curSrc = src;
+          src.onended = function () {
+            if (curSrc === src) curSrc = null;
+            if (mySeq !== seq) { resolve(false); return; }
+            resolve(true);
+          };
+          src.start(0);
+        } catch (e) {
+          playAudioList(trimmed, rate, mySeq, resolve);
+        }
+      });
+    }, function () {
+      /* 解码失败 → 走原来的 <audio> 列表 */
+      playAudioList(trimmed, rate, mySeq, resolve);
+    });
+  }
+
   function play(text, rate) {
     return new Promise(function (resolve) {
       if (!text || !String(text).trim()) { resolve(false); return; }
@@ -223,96 +499,19 @@
 
       /* 先停掉旧的，防止叠加 */
       if (cur) { safeStop(cur); cur = null; }
+      stopSource();
 
       var trimmed = String(text).trim();
       var pack = packInfo(trimmed);
-      var localList = pack ? [{ url: pack.url, fitRate: true, local: true }] : null;
-      var list = localList || getProviders(trimmed, rate);
-      var i = 0;
       var mySeq = ++seq;
-      var started = false;
 
-      function attempt() {
-        if (mySeq !== seq) { resolve(false); return; }
-        if (i >= list.length) {
-          /* 本地语音包文件缺失/损坏时，再退回在线音源 */
-          if (localList && list === localList) {
-            list = getProviders(trimmed, rate);
-            i = 0;
-            attempt();
-            return;
-          }
-          resolve(false);
-          return;
-        }
-        var item = list[i++];
-        var url = item.url;
-        var a = audioEl();
-        cur = a;
-        a.preload = "auto";
-        /* 复用同一个元素：恢复默认音量/语速，避免上一次的 0.01 解锁音量或 0.88 倍速残留 */
-        try { a.muted = false; a.volume = 1; a.playbackRate = 1; } catch (e) {}
-        var settled = false;
-
-        /* 加载超时：4秒还没 canplay 就换下一个 */
-        var loadTimer = setTimeout(function () {
-          if (!started && !settled) { settled = true; safeStop(a); attempt(); }
-        }, 4000);
-        var playTimer = null;
-
-        var rateUsed = 1;
-        a.oncanplay = function () {
-          if (settled || started || mySeq !== seq) return;
-          if (hardMuted) { safeStop(a); return; }  /* 强制静音中，直接停掉 */
-          started = true;
-          clearTimeout(loadTimer);
-          /* 本地语音包与有道等接口不支持语速参数，用播放速率补上
-             保持音高不变，听感仍是同一个人声 */
-          if (item.fitRate) {
-            try {
-              a.preservesPitch = true;
-              a.mozPreservesPitch = true;
-              a.webkitPreservesPitch = true;
-            } catch (e) {}
-            var lim = item.local ? [0.5, 1.6] : [0.6, 1.4];
-            rateUsed = Math.max(lim[0], Math.min(lim[1], rate || 1));
-            try { a.playbackRate = rateUsed; } catch (e) {}
-          }
-          var p = a.play();
-          if (p && p.catch) p.catch(function () {
-            if (mySeq !== seq) return;
-            /* 自动播放被策略拦截：标记为未解锁，下一次用户点击时重新解锁 */
-            unlocked = false;
-            settled = true; clearTimeout(loadTimer); attempt();
-          });
-          /* 兜底：以真实音频时长结束，避免 onended 不触发时"以为还在播" */
-          var words = String(text).trim().split(/\s+/).length;
-          var secs = (isFinite(a.duration) && a.duration > 0.3)
-            ? a.duration / rateUsed
-            : Math.max(1.2, words / (2.2 * (rate || 1)));
-          playTimer = setTimeout(function () {
-            if (mySeq !== seq) return;
-            if (!settled) { settled = true; resolve(true); }
-          }, secs * 1000 + 400);
-        };
-        a.onended = function () {
-          if (mySeq !== seq) return;
-          if (settled) return;
-          settled = true; clearTimeout(loadTimer); clearTimeout(playTimer);
-          resolve(true);
-        };
-        a.onerror = function () {
-          if (mySeq !== seq) return;
-          if (settled || started) return;
-          settled = true; clearTimeout(loadTimer); attempt();
-        };
-        try { a.src = url; a.load(); }
-        catch (e) {
-          if (mySeq !== seq) return;
-          settled = true; clearTimeout(loadTimer); attempt();
-        }
+      /* 默认语速 + 本地语音包：走 WebAudio，点击即响 */
+      if (pack && Math.abs((rate || 1) - 1) <= 0.03 && audioCtx()) {
+        playPackBuffer(trimmed, pack, rate, mySeq, resolve);
+        return;
       }
-      attempt();
+
+      playAudioList(trimmed, rate, mySeq, resolve);
     });
   }
 
@@ -320,7 +519,8 @@
     unlock: unlock,
     available: function () { return true; },   // 只要能播 MP3 就可用
     speak: play,
-    speakWord: function (word) { return play(word, 0.85); },
+    speakWord: function (word) { return play(word, 1); },
+    preload: preload,
     prefetch: prefetch,
     hasPack: hasPack,
     packReady: function () { return !!(window.AudioPack && window.AudioPack.index); },

@@ -384,6 +384,14 @@
     }
 
     $("mcGo").innerHTML = '<svg><use href="#i-play"/></svg>' + (done ? "继续练习" : "开始练习");
+
+    /* 预取目标句的全部音频（整句+单词+词组）：进入练习自动播放立刻出声 */
+    try {
+      var sList = c.sentences || [];
+      if (sList.length && window.Practice && window.Practice.preloadSentence) {
+        window.Practice.preloadSentence(sList[Math.min(done, sList.length - 1)]);
+      }
+    } catch (e) {}
     openMask("maskCourse");
   }
 
@@ -452,9 +460,14 @@
       var lc = window.Store.state.lastCourse;
       var lp = window.Store.progressOf(lc);
       var lcc = window.Store.course(lc);
-      if (lcc && lcc.sentences && lcc.sentences.length && window.WebTTS && window.WebTTS.prefetch) {
+      if (lcc && lcc.sentences && lcc.sentences.length) {
         var li = Math.min((lp.done || []).length, lcc.sentences.length - 1);
-        window.WebTTS.prefetch(lcc.sentences[Math.max(0, li)].en);
+        var tgtS = lcc.sentences[Math.max(0, li)];
+        if (window.Practice && window.Practice.preloadSentence) {
+          window.Practice.preloadSentence(tgtS);
+        } else if (window.WebTTS && window.WebTTS.prefetch) {
+          window.WebTTS.prefetch(tgtS.en);
+        }
       }
     } catch (e) {}
   }
