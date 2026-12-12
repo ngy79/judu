@@ -18,6 +18,21 @@
   var seq = 0;             // 播放序号，用于取消旧播放
   var unlocked = false;
   var hardMuted = false;  /* 强制静音：true 时所有 audio 都被 pause，且不允许新播放 */
+  var shared = null;      /* 全局复用同一个 <audio>：手势内解锁一次，后续自动播放才不会被拦 */
+
+  /* 移动端自动播放策略只认「被手势解锁过的那一个 audio 元素」，
+     每次 new Audio 都可能被静默拦截，所以全程复用同一个元素 */
+  function audioEl() {
+    if (shared) return shared;
+    shared = new Audio();
+    shared.preload = "auto";
+    try {
+      shared.setAttribute("playsinline", "");
+      shared.setAttribute("webkit-playsinline", "");
+      shared.playsInline = true;
+    } catch (e) {}
+    return shared;
+  }
 
   /* 简单的音频 URL 缓存：相同文本+语速 → 相同 URL，
      浏览器会自己缓存 MP3，这里主要避免重复构造 URL */
@@ -33,7 +48,9 @@
     if (unlocked) return;
     unlocked = true;
     try {
-      var a = new Audio(SILENT);
+      var a = audioEl();
+      a.src = SILENT;
+      a.muted = false;
       a.volume = 0.01;
       var p = a.play();
       if (p && p.catch) p.catch(function () {});
@@ -230,9 +247,11 @@
         }
         var item = list[i++];
         var url = item.url;
-        var a = new Audio();
+        var a = audioEl();
         cur = a;
         a.preload = "auto";
+        /* 复用同一个元素：恢复默认音量/语速，避免上一次的 0.01 解锁音量或 0.88 倍速残留 */
+        try { a.muted = false; a.volume = 1; a.playbackRate = 1; } catch (e) {}
         var settled = false;
 
         /* 加载超时：4秒还没 canplay 就换下一个 */
@@ -262,6 +281,8 @@
           var p = a.play();
           if (p && p.catch) p.catch(function () {
             if (mySeq !== seq) return;
+            /* 自动播放被策略拦截：标记为未解锁，下一次用户点击时重新解锁 */
+            unlocked = false;
             settled = true; clearTimeout(loadTimer); attempt();
           });
           /* 兜底：以真实音频时长结束，避免 onended 不触发时"以为还在播" */

@@ -961,6 +961,8 @@
     var u = curUnit();
     primeSpeech();
     if (!u) return;
+    /* 解除上一次 stop() 留下的 800ms 静音锁，否则这次自动读音会被直接吞掉 */
+    if (window.Speech && window.Speech.resume) window.Speech.resume();
     if (u.kind === "word") window.Speech.speakWord(u.text);
     else if (u.kind === "phrase") window.Speech.speakSequence([u.text], 0.92);
     else window.Speech.speakRepeated(P.sentence.en);
@@ -968,7 +970,10 @@
 
   function enterUnit() {
     renderUnit();
-    playCurrent(false);
+    var u = curUnit();
+    /* 单词/词组是当前题目的「听力题干」，每次进入都自动读一遍；
+       整句仍遵循「切换句子自动播放」设置 */
+    playCurrent(!!u && u.kind !== "sentence");
   }
 
   /* 本阶段要依次播放的内容；返回 null 表示直接读整句 */
