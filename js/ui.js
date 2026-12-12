@@ -696,6 +696,7 @@
     $("wddSave").textContent = now ? "已在生词本" : "加入生词本";
     $("wddSave").classList.toggle("is-on", now);
     renderWordBook();
+    renderNotebook();
     refreshHome();
   }
 
@@ -987,10 +988,35 @@
       });
 
       card.addEventListener("click", function () {
-        if (n.kind === "word") showWord(n.word, null);
+        if (n.kind === "word") openNotebookWord(n);
       });
 
       host.appendChild(card);
+    });
+  }
+
+  /* 点生词本里的单词：打开完整详情（音标 / 发音 / 释义 / 例句 / 收藏） */
+  function openNotebookWord(n) {
+    var raw = String(n.word || "");
+    var dict = window.Dict ? window.Dict.lookup(raw) : null;
+    /* 收藏的可能是变形词（gave / running），用词典原形再找一次例句 */
+    var keys = [raw.toLowerCase()];
+    if (dict && dict.form) keys.push(String(dict.form).toLowerCase());
+    var hit = null;
+    wordsList().some(function (w) {
+      if (keys.indexOf(w.word.toLowerCase()) > -1) { hit = w; return true; }
+      return false;
+    });
+    var e = (!hit && window.Dict) ? window.Dict.describe(raw) : {};
+    openWordDetail({
+      word: raw,
+      ipa: n.ipa || (hit && hit.ipa) || e.ipa || "",
+      pos: n.pos || (hit && hit.pos) || e.pos || "",
+      zh: n.zh || (hit && hit.zh) || e.zh || "",
+      examples: hit ? (hit.examples || []) : [],
+      count: hit ? (hit.count || 0) : 0,
+      src: n.src || "",
+      srcLabel: n.src || (hit ? "在课程句子里出现 " + hit.count + " 次" : "生词本")
     });
   }
 

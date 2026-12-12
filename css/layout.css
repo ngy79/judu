@@ -1779,7 +1779,8 @@ body.is-ready .boot { opacity: 0; visibility: hidden; pointer-events: none; }
 /* ---------- 生词本 ---------- */
 .notebook-grid { gap: 14px; }
 .nb-card { padding: 16px 16px 15px; border-radius: 16px; }
-.nb-card.is-word { background: linear-gradient(180deg, #FFFFFF, #F8FCFA); }
+.nb-card.is-word { background: linear-gradient(180deg, #FFFFFF, #F8FCFA); cursor: pointer; }
+.nb-card.is-word:active { transform: scale(.99); }
 .nb-card.is-phrase { background: linear-gradient(180deg, #FFFFFF, #FFFBF2); }
 .nb-kind-word { background: var(--brand-soft); color: var(--brand-deep); }
 .nb-kind-phrase { background: #FDF3E1; color: #B7791F; }
