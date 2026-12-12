@@ -361,7 +361,8 @@
   transition: border-color .16s, background .16s;
   font-family: inherit;
 }
-.blank-input:focus { border-color: var(--brand); background: var(--brand-softer); border-radius: 6px 6px 0 0; }
+.blank-input:focus,
+.blank-input.is-active { border-color: var(--brand); background: var(--brand-softer); border-radius: 6px 6px 0 0; }
 .blank-input.is-right { border-color: #2FBF8E; color: var(--brand-deep); }
 .blank-input.is-wrong { border-color: var(--rose); color: var(--rose); }
 
@@ -790,11 +791,13 @@ body.vk-open .p-dock {
 body.vk-open .p-stage {
   /* 让出「键盘 + 工具行」的高度 */
   padding-bottom: calc(var(--vk-h, 240px) + 66px);
-  justify-content: flex-end;
+  justify-content: flex-start; /* 兜底 */
+  justify-content: safe center; /* 内容放得下就居中，放不下从顶部开始可滚动 */
   padding-top: 12px;
 }
 body.vk-open .p-image,
-body.vk-open .mode-tag { display: none; }
+body.vk-open .mode-tag,
+body.vk-open .grammar-strip { display: none; }
 body.vk-open .p-zh { font-size: 17px; margin-bottom: 10px; }
 body.vk-open .slots-hint { display: none; }
 

@@ -463,11 +463,22 @@
 
   function focusTyper() {
     if (!isTouch) return;
-    /* 内置虚拟键盘启用时，不再弹出系统键盘 */
-    if (window.VKeyboard && window.VKeyboard.isEnabled() && P.mode === "dictation") return;
+    /* 内置虚拟键盘启用时，所有模式都不再弹出系统键盘 */
+    if (window.VKeyboard && window.VKeyboard.isEnabled()) return;
     var t = document.getElementById("hiddenTyper");
     if (!t) return;
     try { t.value = ""; t.focus({ preventScroll: true }); } catch (e2) { try { t.focus(); } catch (e3) {} }
+  }
+
+  /* 内置键盘是否接管输入（手机端全模式统一） */
+  function vkOn() {
+    return !!(window.VKeyboard && window.VKeyboard.isEnabled());
+  }
+  /* 一条答对 / 本句完成：收起键盘让反馈页占满屏幕 */
+  function hideVK() {
+    if (!vkOn()) return;
+    window.VKeyboard.setLocked(false);
+    window.VKeyboard.hide();
   }
 
   /* 提交整句：一次性判对错，对的变绿、错的/空着的变红 */
@@ -786,7 +797,7 @@
     if (!pInner) return;
 
     function onBlankTap(ev) {
-      if (!P.open || P.mode !== "dictation" || !window.VKeyboard || !window.VKeyboard.isOpen()) return;
+      if (!P.open || P.mode === "chunks" || !window.VKeyboard || !window.VKeyboard.isOpen()) return;
       /* 只响应直接点在 p-inner 上的（空白区域），点在子元素上的不算 */
       if (ev.target !== pInner) return;
       window.VKeyboard.dismiss();
@@ -1204,10 +1215,7 @@
       window.Store.markDone(P.course.id, P.idx, true, P.mode);
     }
     /* 答对后收起键盘，让反馈页占满整屏 */
-    if (window.VKeyboard && window.VKeyboard.isEnabled()) {
-      window.VKeyboard.setLocked(false);
-      window.VKeyboard.hide();
-    }
+    hideVK();
   }
 
   function retryUnit() {
@@ -1299,13 +1307,14 @@
   /* 按阶段切换内置键盘：整句听写全程用内置键盘（单词阶段也要手动拼写） */
   function applyStageKeyboard() {
     if (!window.VKeyboard || !window.VKeyboard.isEnabled()) return;
-    if (P.mode === "dictation") {
-      window.VKeyboard.setLocked(true);
-      window.VKeyboard.show();
-    } else {
+    /* 语块拼句只点词块，不需要键盘 */
+    if (P.mode === "chunks") {
       window.VKeyboard.setLocked(false);
       window.VKeyboard.hide();
+      return;
     }
+    window.VKeyboard.setLocked(true);
+    window.VKeyboard.show();
   }
 
   /* 输入框式听写：逐个拼写 unit（单词/词组） */
@@ -1396,6 +1405,7 @@
     }
     var st = window.Store.state.settings;
     window.Store.markDone(P.course.id, P.idx, true, P.mode);
+    hideVK();
     showReveal();
     if (st.showResult) showResultPanel();
     if (st.autoNext) setTimeout(function () { next(); }, 1500);
@@ -1519,8 +1529,10 @@
     showPane("pane-blank");
     P.tokens = tokenize(P.sentence.en);
     P.blanks = [];
+    P.blankActive = 0;
     P.finished = false;
     P.revealed = false;
+    var vk = vkOn();
 
     var content = P.tokens.map(function (t, i) { return { t: t, i: i }; })
       .filter(function (o) { return !isFunc(o.t.core); });
@@ -1544,15 +1556,24 @@
         inp.autocomplete = "off";
         inp.spellcheck = false;
         inp.style.width = Math.max(56, tk.core.length * 14 + 18) + "px";
+        /* 手机端由内置键盘输入：输入框只负责显示，禁止唤起系统键盘 */
+        if (vk) {
+          inp.readOnly = true;
+          inp.setAttribute("inputmode", "none");
+        }
+        var bi = P.blanks.length;
+        inp.addEventListener("focus", function () {
+          P.blankActive = bi;
+          paintBlankFocus();
+        });
+        inp.addEventListener("click", function () {
+          P.blankActive = bi;
+          paintBlankFocus();
+        });
         inp.addEventListener("input", function () {
           sfx();
           inp.classList.remove("is-wrong");
-          if (inp.value.length >= tk.core.length + 1) {
-            var nextIn = host.querySelector('input[data-i="' + (i + 1) + '"]');
-            var all = Array.prototype.slice.call(host.querySelectorAll("input"));
-            var pos = all.indexOf(inp);
-            if (all[pos + 1]) all[pos + 1].focus();
-          }
+          if (inp.value.length >= tk.core.length + 1) blankFocusNext(bi);
         });
         inp.addEventListener("keydown", function (e) {
           if (e.key === "Enter") { e.preventDefault(); checkBlank(); }
@@ -1573,9 +1594,54 @@
       }
     });
 
-    var first = host.querySelector("input");
-    if (first) setTimeout(function () { first.focus(); }, 120);
-    $("slotsHint");
+    paintBlankFocus();
+    var first = P.blanks[0] && P.blanks[0].el;
+    if (first && !vk) setTimeout(function () { first.focus(); }, 120);
+  }
+
+  /* 填空：高亮当前空位，并保证它在键盘上方可见 */
+  function paintBlankFocus() {
+    if (!P.blanks) return;
+    P.blanks.forEach(function (b, i) {
+      b.el.classList.toggle("is-active", i === P.blankActive);
+    });
+    var cur = P.blanks[P.blankActive];
+    if (cur && vkOn()) {
+      try { cur.el.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (e) {}
+    }
+  }
+
+  function blankFocusNext(bi) {
+    if (!P.blanks || bi + 1 >= P.blanks.length) return;
+    P.blankActive = bi + 1;
+    paintBlankFocus();
+    var nb = P.blanks[P.blankActive];
+    if (nb && !vkOn()) { try { nb.el.focus(); } catch (e) {} }
+  }
+
+  /* 内置键盘 → 填空模式 */
+  function blankKey(k) {
+    if (!P.blanks || !P.blanks.length) return;
+    if (P.finished) {
+      if (k === "Enter" || k === " ") next();
+      return;
+    }
+    var cur = P.blanks[P.blankActive] || P.blanks[0];
+    if (!cur) return;
+    if (k === "Backspace") {
+      cur.el.value = cur.el.value.slice(0, -1);
+      cur.el.classList.remove("is-wrong");
+      sfx();
+      return;
+    }
+    if (k === " ") { blankFocusNext(P.blankActive); return; }
+    if (k === "Enter") { checkBlank(); return; }
+    if (k.length === 1 && /[A-Za-z'’\-]/.test(k)) {
+      cur.el.value += k;
+      cur.el.classList.remove("is-wrong");
+      sfx();
+      if (cur.el.value.length >= cur.core.length + 1) blankFocusNext(P.blankActive);
+    }
   }
 
   function checkBlank() {
@@ -1593,6 +1659,7 @@
     });
     if (ok) {
       P.finished = true;
+      hideVK();
       window.Sfx.success();
       setFeedback(true, "填空全部正确");
       finishStage();
@@ -1635,13 +1702,22 @@
     }
 
     var ta = $("readInput");
+    var vk = vkOn();
     ta.value = "";
     ta.classList.remove("is-wrong");
+    /* 手机端由内置键盘输入：textarea 只负责显示，禁止唤起系统键盘 */
+    if (vk) {
+      ta.readOnly = true;
+      ta.setAttribute("inputmode", "none");
+    } else {
+      ta.readOnly = false;
+      ta.removeAttribute("inputmode");
+    }
     ta.oninput = onReadInput;
     ta.onkeydown = function (e) {
       if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); next(); }
     };
-    setTimeout(function () { ta.focus(); }, 100);
+    if (!vk) setTimeout(function () { ta.focus(); }, 100);
   }
 
   function onReadInput() {
@@ -1666,6 +1742,7 @@
     if (typed.length >= text.length && !P.finished) {
       if (wrong === 0) {
         P.finished = true;
+        hideVK();
         window.Sfx.success();
         setFeedback(true, "整句跟打完成，一字不差");
         window.Store.markDone(P.course.id, P.idx, true, P.mode);
@@ -1674,6 +1751,26 @@
       } else {
         setFeedback(false, "有 " + wrong + " 个字符不对，红色的地方看一下");
       }
+    }
+  }
+
+  /* 内置键盘 → 阅读跟打 */
+  function readKey(k) {
+    var ta = $("readInput");
+    if (!ta) return;
+    if (P.finished) {
+      if (k === "Enter" || k === " ") next();
+      return;
+    }
+    if (k === "Backspace") {
+      ta.value = ta.value.slice(0, -1);
+      onReadInput();
+      return;
+    }
+    if (k === "Enter") return;   /* 跟打不需要换行 */
+    if (k.length === 1) {
+      ta.value += k;
+      onReadInput();
     }
   }
 
@@ -1700,13 +1797,22 @@
     dots.textContent = "第 1 / " + P.typingWords.length + " 个单词";
 
     var inp = $("typingInput");
+    var vk = vkOn();
     inp.value = "";
+    /* 手机端由内置键盘输入：输入框只负责显示，禁止唤起系统键盘 */
+    if (vk) {
+      inp.readOnly = true;
+      inp.setAttribute("inputmode", "none");
+    } else {
+      inp.readOnly = false;
+      inp.removeAttribute("inputmode");
+    }
     inp.oninput = onTypingInput;
     inp.onkeydown = function (e) {
       if (e.key === "Enter") { e.preventDefault(); onTypingInput(); }
     };
     paintTypingWord();
-    setTimeout(function () { inp.focus(); }, 100);
+    if (!vk) setTimeout(function () { inp.focus(); }, 100);
   }
 
   function paintTypingWord() {
@@ -1747,6 +1853,7 @@
       inp.value = "";
       if (P.typingIdx >= P.typingWords.length) {
         P.finished = true;
+        hideVK();
         window.Sfx.success();
         setFeedback(true, "全部单词打完");
         window.Store.markDone(P.course.id, P.idx, true, P.mode);
@@ -1756,6 +1863,23 @@
       }
       paintTypingWord();
       if (window.Store.state.settings.autoPlayWord) window.Speech.speakWord(P.typingWords[P.typingIdx]);
+    }
+  }
+
+  /* 内置键盘 → 打字练习 */
+  function typingKey(k) {
+    var inp = $("typingInput");
+    if (!inp || P.finished) return;
+    if (k === "Backspace") {
+      inp.value = inp.value.slice(0, -1);
+      sfx();
+      paintTypingWord();
+      return;
+    }
+    if (k === "Enter" || k === " ") { onTypingInput(); return; }
+    if (k.length === 1 && /[A-Za-z'’\-]/.test(k)) {
+      inp.value += k;
+      onTypingInput();
     }
   }
 
@@ -2012,7 +2136,7 @@
         if (cu && cu.text) window.WebTTS.preload([cu.text]);
       }
       warmAudio();
-      /* 键盘随阶段自动切换：整句阶段用内置键盘，单词/词组阶段用系统输入框 */
+      /* 内置键盘在所有需要输入的模式下常驻，语块拼句除外 */
       primeSpeech();               /* 手势内先唤醒语音引擎 */
       window.Speech.resume && window.Speech.resume();  /* 进入练习，解除静音锁确保自动播放正常 */
       if (P.mode === "dictation") playCurrent(true);   /* 听写：立即播放当前单元 */
@@ -2225,6 +2349,9 @@
     /* 内置虚拟键盘调用：与物理键盘走完全相同的输入逻辑 */
     keyInput: function (key) {
       if (!P.open) return;
+      if (P.mode === "blank") { blankKey(key); return; }
+      if (P.mode === "read") { readKey(key); return; }
+      if (P.mode === "typing") { typingKey(key); return; }
       dictKey({ key: key, preventDefault: function () {} });
     },
 

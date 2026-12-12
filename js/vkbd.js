@@ -1,8 +1,9 @@
 /* ===========================================================
    句读 · 内置虚拟键盘
-   手机听写不用系统键盘：自己画一个，固定在底部，
+   手机练习不用系统键盘：自己画一个，固定在底部，
    答题区紧贴其上，彻底避开系统键盘顶飞页面 / 浏览器地址栏问题。
-   仅在「整句听写」模式启用；其它模式（填空/跟打）仍用系统键盘。
+   所有需要文字输入的模式（整句听写 / 填空 / 阅读跟打 / 打字练习）统一启用；
+   语块拼句只点词块、无需键盘，不弹出。
 
    【优化要点】
    - 键盘常驻：进入听写后默认显示，换句不消失
@@ -21,6 +22,18 @@
   var locked = false;   /* 键盘锁定：锁定后 hide() 无效，确保常驻 */
   var dismissed = false; /* 临时收起：锁定状态下用户主动收起的，点答题区会恢复 */
   var inited = false;   /* 是否已初始化，防止重复绑定事件 */
+
+  /* 需要文字输入的练习模式；语块拼句只点词块，不需要键盘 */
+  function inputMode(mode) {
+    return mode === "dictation" || mode === "blank" || mode === "read" || mode === "typing";
+  }
+  function practiceState() {
+    return window.Practice && window.Practice.current ? window.Practice.current() : null;
+  }
+  function shouldShow() {
+    var P = practiceState();
+    return !!(enabled && P && P.open && !P.finished && inputMode(P.mode));
+  }
 
   var ROWS = [
     "qwertyuiop",
@@ -202,9 +215,13 @@
           document.documentElement.style.setProperty("--vk-h", h + "px");
         }
       } catch (e) {}
-      /* 键盘显示后，滚动到底部，确保答题区可见 */
+      /* 键盘显示后，滚动到底部，确保答题区可见
+         填空模式由 practice.js 自己定位当前空位，这里不动 */
       if (stage) {
-        try { stage.scrollTop = stage.scrollHeight; } catch (e) {}
+        var P = practiceState();
+        if (!P || P.mode === "dictation" || P.mode === "read" || P.mode === "typing") {
+          try { stage.scrollTop = stage.scrollHeight; } catch (e) {}
+        }
       }
     });
   }
@@ -214,6 +231,7 @@
     if (!enabled) return;
     open = true;
     dismissed = false;
+    syncLabels();
     document.body.classList.add("vk-open");
     if (kb) kb.classList.add("is-open");
     /* 把键盘实测高度写进 CSS 变量，让答题区 padding-bottom 精确让位 */
@@ -224,6 +242,21 @@
         document.activeElement.blur();
       }
     } catch (e) {}
+  }
+
+  /* 空格键 / 确认键文案随练习模式变化 */
+  function syncLabels() {
+    if (!kb) return;
+    var P = practiceState();
+    var mode = P ? P.mode : "";
+    var space = kb.querySelector(".vk-space");
+    if (space) {
+      space.textContent = mode === "blank" ? "下一空"
+        : mode === "read" ? "空格"
+        : mode === "typing" ? "检查" : "下一词";
+    }
+    var enter = kb.querySelector(".vk-enter");
+    if (enter) enter.textContent = mode === "read" ? "下一句" : "提交";
   }
 
   function hide() {
@@ -250,9 +283,7 @@
   /* 确保键盘显示：如果没显示就显示，如果已显示就重新测量高度
      用于换句、页面切回、横竖屏切换等场景 */
   function ensureShow() {
-    if (!enabled) return;
-    var P = window.Practice && window.Practice.current && window.Practice.current();
-    if (!P || !P.open || P.mode !== "dictation" || P.finished) return;
+    if (!shouldShow()) return;
     show();
   }
 
@@ -310,18 +341,14 @@
     enabled = true;
     build();
 
-    /* 点答题区（非按钮）弹出内置键盘，不再 focus 隐藏 input */
+    /* 点答题区（含输入框）弹出内置键盘 */
     if (stage) {
-      stage.addEventListener("click", function (e) {
-        if (e.target.closest("button") || e.target.closest("input")) return;
-        var P = window.Practice && window.Practice.current && window.Practice.current();
-        if (P && P.open && P.mode === "dictation" && !P.finished) show();
+      stage.addEventListener("click", function () {
+        if (shouldShow()) show();
       });
       /* touchend 也兜底一次，确保点击总能唤起 */
-      stage.addEventListener("touchend", function (e) {
-        if (e.target.closest("button") || e.target.closest("input")) return;
-        var P = window.Practice && window.Practice.current && window.Practice.current();
-        if (P && P.open && P.mode === "dictation" && !P.finished) show();
+      stage.addEventListener("touchend", function () {
+        if (shouldShow()) show();
       }, { passive: true });
     }
 
@@ -349,16 +376,17 @@
       }
     });
 
-    /* 防止系统键盘弹出：任何 input 获得 focus 时，如果虚拟键盘开着，就 blur 掉 */
+    /* 防止系统键盘弹出：练习区里任何 input/textarea 获得焦点都立即 blur，
+       统一由内置键盘输入（语块拼句没有输入框，不受影响） */
     document.addEventListener("focusin", function (e) {
-      if (!open) return;
+      if (!enabled) return;
+      var pr = document.getElementById("practice");
+      if (!pr || !pr.contains(e.target)) return;
+      var P = practiceState();
+      if (!P || !P.open || P.mode === "chunks") return;
       var tag = (e.target && e.target.tagName) || "";
       if (tag === "INPUT" || tag === "TEXTAREA") {
-        /* 只有在整句听写模式才拦截，其他模式（填空等）需要系统键盘 */
-        var P = window.Practice && window.Practice.current && window.Practice.current();
-        if (P && P.open && P.mode === "dictation") {
-          try { e.target.blur(); } catch (err) {}
-        }
+        try { e.target.blur(); } catch (err) {}
       }
     });
   }
