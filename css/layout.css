@@ -367,7 +367,7 @@
   border-top: 1px dashed var(--line);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.nb-en { font-size: 13.5px; line-height: 1.55; font-weight: 550; }
+.nb-en { font-size: 13.5px; line-height: 1.55; font-weight: 550; padding-right: 52px; }
 .nb-zh { font-size: 12px; color: var(--ink-3); margin-top: 5px; }
 .nb-del {
   position: absolute; top: 11px; right: 10px;
@@ -1788,7 +1788,9 @@ body.is-ready .boot { opacity: 0; visibility: hidden; pointer-events: none; }
 .notebook-grid { gap: 14px; }
 .nb-card { padding: 16px 16px 15px; border-radius: 16px; }
 .nb-card.is-word { background: linear-gradient(180deg, #FFFFFF, #F8FCFA); }
+.nb-card.is-phrase { background: linear-gradient(180deg, #FFFFFF, #FFFBF2); }
 .nb-kind-word { background: var(--brand-soft); color: var(--brand-deep); }
+.nb-kind-phrase { background: #FDF3E1; color: #B7791F; }
 .nb-kind-sentence { background: var(--amber-soft); color: var(--amber); }
 .nb-word { font-size: 17px; }
 .nb-play { background: var(--brand-soft); }

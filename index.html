@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>句读 · 整句听写</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2300A870'/%3E%3Ctext x='16' y='23' font-size='19' font-family='serif' fill='white' text-anchor='middle'%3E%E5%8F%A5%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/base.css?v=20261211i">
-<link rel="stylesheet" href="css/layout.css?v=20261211i">
-<link rel="stylesheet" href="css/practice.css?v=20261211i">
+<link rel="stylesheet" href="css/base.css?v=20261212a">
+<link rel="stylesheet" href="css/layout.css?v=20261212a">
+<link rel="stylesheet" href="css/practice.css?v=20261212a">
 <script>
   /* 兜底：脚本异常时也不要一直卡在骨架页 */
   setTimeout(function () {
@@ -312,12 +312,13 @@
           <button class="pg-back" data-view="me" title="返回"><svg><use href="#i-left"/></svg></button>
           <div class="pg-title">
             <h1>生词本</h1>
-            <p>单词与句子统一收藏，点卡片回听原句</p>
+            <p>单词、词组与句子统一收藏，点卡片回听原句</p>
           </div>
           <div class="pg-actions">
             <div class="seg" id="notebookFilter">
               <button class="seg-item is-on" data-kind="all">全部</button>
               <button class="seg-item" data-kind="word">单词</button>
+              <button class="seg-item" data-kind="phrase">词组</button>
               <button class="seg-item" data-kind="sentence">句子</button>
             </div>
             <button class="btn btn-ghost" id="btnExportNotebook"><svg><use href="#i-download"/></svg>导出</button>
@@ -493,8 +494,14 @@ My name is Li Ming. | 我叫李明。"></textarea>
         <div class="ud-zh" id="udZh">是</div>
         <div class="ud-actions">
           <button class="ud-btn" onclick="window.Practice.retry()">再练</button>
+          <button class="ud-btn" id="udFav" onclick="window.Practice.toggleFav()">
+            <svg><use href="#i-bookmark"/></svg>收藏
+          </button>
           <button class="ud-btn" onclick="window.Practice.replay()">发音</button>
         </div>
+        <button class="ud-fav-more" id="udFavMore" onclick="window.Practice.openFavSheet()" hidden>
+          <svg><use href="#i-bookmark"/></svg>逐词 / 逐词组收藏 ›
+        </button>
         <button class="ud-next" onclick="window.Practice.next()">
           下一题
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12h13M13 6.5l5.5 5.5L13 17.5"/></svg>
@@ -555,6 +562,9 @@ My name is Li Ming. | 我叫李明。"></textarea>
             <svg><use href="#i-right"/></svg>
           </button>
         </div>
+        <button class="res-fav-more" id="resFavMore" onclick="window.Practice.openFavSheet()">
+          <svg><use href="#i-bookmark"/></svg>也可以逐词 / 逐词组收藏 ›
+        </button>
       </div>
     </div>
 
@@ -793,9 +803,32 @@ My name is Li Ming. | 我叫李明。"></textarea>
     <button class="sheet-cta" id="ldNext">下一关</button>
     <div class="ld-row">
       <button class="ld-btn" id="ldPrev">上一关</button>
+      <button class="ld-btn" id="ldFav" onclick="window.Practice.toggleFav()">收藏最后一句</button>
       <button class="ld-btn" id="ldRetry">再练一次</button>
     </div>
     <button class="ld-home" id="ldHome">返回首页</button>
+  </div>
+</div>
+
+<div class="mask mask-sheet" id="maskFav" hidden>
+  <div class="sheet sheet-fav">
+    <div class="handle"></div>
+    <div class="fav-head">
+      <h2 class="fav-title">收藏</h2>
+      <p class="fav-sub" id="favSub"></p>
+    </div>
+    <button class="fav-all" id="favAll">
+      <svg><use href="#i-bookmark"/></svg>收藏整句
+    </button>
+    <div class="fav-sec" id="favPhraseSec">
+      <h3>按词组收藏</h3>
+      <div class="fav-chips" id="favPhrases"></div>
+    </div>
+    <div class="fav-sec" id="favWordSec">
+      <h3>按单词收藏</h3>
+      <div class="fav-chips" id="favWords"></div>
+    </div>
+    <button class="fav-done" data-close="maskFav">完成</button>
   </div>
 </div>
 
@@ -896,21 +929,21 @@ My name is Li Ming. | 我叫李明。"></textarea>
 
 <div class="toast" id="toast"></div>
 
-<script defer src="js/data.js?v=20261211i"></script>
-<script defer src="js/scenery.js?v=20261211i"></script>
-<script defer src="js/dict.js?v=20261211i"></script>
-<script defer src="js/phonetics.js?v=20261211i"></script>
-<script defer src="js/store.js?v=20261211i"></script>
-<script defer src="js/sfx.js?v=20261211i"></script>
-<script defer src="js/audio-pack.js?v=20261211i"></script>
-<script defer src="js/webtts.js?v=20261211i"></script>
-<script defer src="js/speech.js?v=20261211i"></script>
-<script defer src="js/grammar.js?v=20261211i"></script>
-<script defer src="js/practice.js?v=20261211i"></script>
-<script defer src="js/vkbd.js?v=20261211i"></script>
-<script defer src="js/settings.js?v=20261211i"></script>
-<script defer src="js/importer.js?v=20261211i"></script>
-<script defer src="js/ui.js?v=20261211i"></script>
-<script defer src="js/app.js?v=20261211i"></script>
+<script defer src="js/data.js?v=20261212a"></script>
+<script defer src="js/scenery.js?v=20261212a"></script>
+<script defer src="js/dict.js?v=20261212a"></script>
+<script defer src="js/phonetics.js?v=20261212a"></script>
+<script defer src="js/store.js?v=20261212a"></script>
+<script defer src="js/sfx.js?v=20261212a"></script>
+<script defer src="js/audio-pack.js?v=20261212a"></script>
+<script defer src="js/webtts.js?v=20261212a"></script>
+<script defer src="js/speech.js?v=20261212a"></script>
+<script defer src="js/grammar.js?v=20261212a"></script>
+<script defer src="js/practice.js?v=20261212a"></script>
+<script defer src="js/vkbd.js?v=20261212a"></script>
+<script defer src="js/settings.js?v=20261212a"></script>
+<script defer src="js/importer.js?v=20261212a"></script>
+<script defer src="js/ui.js?v=20261212a"></script>
+<script defer src="js/app.js?v=20261212a"></script>
 </body>
 </html>

@@ -908,12 +908,14 @@
 
     var allNb = window.Store.state.notebook;
     var wordN = allNb.filter(function (n) { return n.kind === "word"; }).length;
+    var phraseN = allNb.filter(function (n) { return n.kind === "phrase"; }).length;
     var statBox = $("nbStats");
     if (statBox) {
       statBox.innerHTML =
         '<div class="pg-sum-item"><b>' + allNb.length + '</b><span>全部收藏</span></div>' +
         '<div class="pg-sum-item"><b>' + wordN + '</b><span>单词</span></div>' +
-        '<div class="pg-sum-item"><b>' + (allNb.length - wordN) + '</b><span>句子</span></div>';
+        '<div class="pg-sum-item"><b>' + phraseN + '</b><span>词组</span></div>' +
+        '<div class="pg-sum-item"><b>' + allNb.filter(function (n) { return n.kind === "sentence"; }).length + '</b><span>句子</span></div>';
     }
 
     var list = allNb.filter(function (n) {
@@ -921,13 +923,13 @@
     });
 
     if (!list.length) {
-      host.innerHTML = '<div class="empty"><svg><use href="#i-notebook"/></svg><div>还没有收藏。练习时点任意单词，或按 Ctrl+↑ 就能收进来。</div></div>';
+      host.innerHTML = '<div class="empty"><svg><use href="#i-notebook"/></svg><div>还没有收藏。练习完成后点收藏，单词、词组、句子都能收进来。</div></div>';
       return;
     }
 
     list.forEach(function (n) {
       var card = document.createElement("div");
-      card.className = "nb-card " + (n.kind === "word" ? "is-word" : "is-sentence");
+      card.className = "nb-card " + (n.kind === "word" ? "is-word" : (n.kind === "phrase" ? "is-phrase" : "is-sentence"));
       if (n.kind === "word") {
         card.innerHTML =
           '<span class="nb-kind nb-kind-word">单词</span>' +
@@ -939,7 +941,8 @@
           '<button class="nb-del" title="移除"><svg><use href="#i-trash"/></svg></button>';
       } else {
         card.innerHTML =
-          '<span class="nb-kind nb-kind-sentence">句子</span>' +
+          '<span class="nb-kind nb-kind-' + (n.kind === "phrase" ? "phrase" : "sentence") + '">' +
+            (n.kind === "phrase" ? "词组" : "句子") + "</span>" +
           '<div class="nb-en">' + esc(n.en) + "</div>" +
           '<div class="nb-zh">' + esc(n.zh || "") + "</div>" +
           (n.src ? '<div class="nb-src">' + esc(n.src) + "</div>" : "") +
@@ -1806,6 +1809,7 @@
       var rows = [["类型", "内容", "音标", "释义", "来源"]];
       window.Store.state.notebook.forEach(function (n) {
         if (n.kind === "word") rows.push(["单词", n.word, n.ipa || "", (n.pos ? n.pos + " " : "") + (n.zh || ""), n.src || ""]);
+        else if (n.kind === "phrase") rows.push(["词组", n.en, "", n.zh || "", n.src || ""]);
         else rows.push(["句子", n.en, "", n.zh || "", n.src || ""]);
       });
       var csv = rows.map(function (r) {

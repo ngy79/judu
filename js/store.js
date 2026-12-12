@@ -250,6 +250,48 @@
       return true;
     },
 
+    addPhrase: function (p) {
+      if (Store.inNotebook("phrase", p.en)) return false;
+      state.notebook.unshift({
+        id: "p" + Date.now() + Math.random().toString(36).slice(2, 6),
+        kind: "phrase",
+        en: p.en,
+        zh: p.zh || "",
+        src: p.src || "",
+        ts: Date.now()
+      });
+      persist(); emit();
+      return true;
+    },
+
+    /* 收藏切换：返回 true=已收藏，false=已取消 */
+    toggleWordItem: function (w) {
+      var hit = state.notebook.filter(function (n) {
+        return n.kind === "word" && n.word.toLowerCase() === String(w.word).toLowerCase();
+      })[0];
+      if (hit) { Store.removeNotebook(hit.id); return false; }
+      Store.addWord(w);
+      return true;
+    },
+
+    togglePhraseItem: function (p) {
+      var hit = state.notebook.filter(function (n) {
+        return n.kind === "phrase" && n.en === p.en;
+      })[0];
+      if (hit) { Store.removeNotebook(hit.id); return false; }
+      Store.addPhrase(p);
+      return true;
+    },
+
+    toggleSentenceItem: function (s) {
+      var hit = state.notebook.filter(function (n) {
+        return n.kind === "sentence" && n.en === s.en;
+      })[0];
+      if (hit) { Store.removeNotebook(hit.id); return false; }
+      Store.addSentence(s);
+      return true;
+    },
+
     removeNotebook: function (id) {
       state.notebook = state.notebook.filter(function (n) { return n.id !== id; });
       persist(); emit();

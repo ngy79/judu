@@ -537,15 +537,8 @@
       gsHost.hidden = true;
     }
 
-    /* 收藏状态 */
-    var fav = window.Store.isFavorited(P.course.id, P.idx);
-    var favBtn = $("resFavBtn");
-    if (favBtn) {
-      favBtn.classList.toggle("is-on", fav);
-      favBtn.innerHTML = fav
-        ? '<svg><use href="#i-check"/></svg>已收藏'
-        : '<svg><use href="#i-bookmark"/></svg>收藏';
-    }
+    /* 收藏状态：统一看生词本 */
+    syncResultFav();
   }
 
   function hideResultPanel() {
@@ -553,17 +546,229 @@
     if (host) host.hidden = true;
   }
 
-  function toggleFavorite() {
-    if (!P.course) return;
-    var now = window.Store.toggleFavorite(P.course.id, P.idx);
-    var favBtn = $("resFavBtn");
-    if (favBtn) {
-      favBtn.classList.toggle("is-on", now);
-      favBtn.innerHTML = now
+  /* ===========================================================
+     收藏：单元感知
+     单词 → 收单词 / 词组 → 收词组 / 句子 → 收整句
+     词组、句子还能逐层拆开，单独收藏里面的单词或词组
+     =========================================================== */
+
+  function favSrc() {
+    var title = (P.course && P.course.title) ? P.course.title : "";
+    return title + (P.sentence ? " · 第" + (P.idx + 1) + "句" : "");
+  }
+
+  function unitFavPayload(u) {
+    var src = favSrc();
+    if (!u) {
+      return { kind: "sentence", data: { en: P.sentence.en, zh: P.sentence.zh || "", src: src } };
+    }
+    if (u.kind === "word") {
+      var d = (window.Dict && window.Dict.lookup) ? window.Dict.lookup(u.text) : null;
+      return {
+        kind: "word",
+        data: {
+          word: u.text,
+          ipa: (d && d.ipa) || "",
+          pos: (d && d.pos) || "",
+          zh: (d && d.zh) || u.zh || "",
+          src: src
+        }
+      };
+    }
+    if (u.kind === "phrase") {
+      return { kind: "phrase", data: { en: u.text, zh: u.zh || "", src: src } };
+    }
+    return { kind: "sentence", data: { en: P.sentence.en, zh: P.sentence.zh || "", src: src } };
+  }
+
+  function favKindLabel(kind) {
+    return kind === "word" ? "这个单词" : (kind === "phrase" ? "这个词组" : "整句");
+  }
+
+  function isFavPayload(p) {
+    if (!p) return false;
+    var key = p.kind === "word" ? p.data.word : p.data.en;
+    return window.Store.inNotebook(p.kind, key);
+  }
+
+  function toggleFavPayload(p) {
+    if (!p) return false;
+    var fn = p.kind === "word" ? "toggleWordItem"
+      : (p.kind === "phrase" ? "togglePhraseItem" : "toggleSentenceItem");
+    var now = window.Store[fn](p.data);
+    toast(now ? "已收藏" + favKindLabel(p.kind) : "已取消收藏");
+    if (window.UI && window.UI.refreshHome) window.UI.refreshHome();
+    return now;
+  }
+
+  function syncUnitFav() {
+    var u = curUnit();
+    var btn = $("udFav");
+    if (btn) {
+      var on = u ? isFavPayload(unitFavPayload(u)) : false;
+      btn.classList.toggle("is-on", on);
+      btn.innerHTML = on
         ? '<svg><use href="#i-check"/></svg>已收藏'
         : '<svg><use href="#i-bookmark"/></svg>收藏';
     }
-    toast(now ? "已加入收藏" : "已取消收藏");
+    var more = $("udFavMore");
+    if (more) more.hidden = !(u && u.kind !== "word");
+  }
+
+  function syncResultFav() {
+    var favBtn = $("resFavBtn");
+    if (!favBtn || !P.sentence) return;
+    var on = window.Store.inNotebook("sentence", P.sentence.en);
+    favBtn.classList.toggle("is-on", on);
+    favBtn.innerHTML = on
+      ? '<svg><use href="#i-check"/></svg>已收藏'
+      : '<svg><use href="#i-bookmark"/></svg>收藏';
+  }
+
+  function syncLessonFav() {
+    var btn = $("ldFav");
+    if (!btn) return;
+    var p = unitFavPayload(curUnit());
+    var on = isFavPayload(p);
+    btn.classList.toggle("is-on", on);
+    btn.textContent = on ? "已收藏最后一句" : "收藏最后一句";
+  }
+
+  /* 完成面板 / 结果面板的「收藏」：按当前单元类型走 */
+  function toggleFavorite() {
+    if (!P.course || !P.sentence) return;
+    var u = (P.mode === "dictation") ? curUnit() : null;
+    toggleFavPayload(unitFavPayload(u));
+    syncUnitFav();
+    syncResultFav();
+    syncLessonFav();
+  }
+
+  /* ---------- 逐词 / 逐词组收藏面板 ---------- */
+  var favCache = { phrases: [], words: [] };
+  var _favBound = false;
+
+  function escFav(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  function favWordsOf(text) {
+    var seen = {};
+    var out = [];
+    tokenize(text).forEach(function (t) {
+      var core = String(t.core || "").trim();
+      var low = core.toLowerCase();
+      if (!low || seen[low]) return;
+      seen[low] = 1;
+      var d = (window.Dict && window.Dict.lookup) ? window.Dict.lookup(core) : null;
+      var zh = (d && d.zh) || zhOfWord(P.sentence, core) || "";
+      if (zh === "—") zh = "";
+      out.push({ key: core, ipa: (d && d.ipa) || "", pos: (d && d.pos) || "", zh: zh });
+    });
+    return out;
+  }
+
+  function favPhrasesOf() {
+    if (!P.sentence) return [];
+    return mergeShortChunks(chunkUnitsOf(P.sentence)).map(function (c) {
+      return { key: c.text, zh: c.zh || "" };
+    });
+  }
+
+  function favChipHtml(kind, item) {
+    var on = window.Store.inNotebook(kind, item.key);
+    return '<button class="fav-chip' + (on ? " is-on" : "") + '" data-kind="' + kind +
+      '" data-key="' + escFav(item.key) + '">' +
+      '<b>' + escFav(item.key) + '</b>' +
+      (item.zh ? '<small>' + escFav(item.zh) + '</small>' : "") +
+      '<i class="fav-tick"><svg><use href="#i-check"/></svg></i></button>';
+  }
+
+  function renderFavSheet() {
+    if (!P.sentence) return;
+    var u = (P.mode === "dictation") ? curUnit() : null;
+    var kind = u ? u.kind : "sentence";
+    var text = u ? u.text : P.sentence.en;
+    var zh = u ? (u.zh || "") : (P.sentence.zh || "");
+    var p = unitFavPayload(u);
+    var on = isFavPayload(p);
+
+    if ($("favSub")) $("favSub").textContent = text + (zh ? " · " + zh : "");
+    var all = $("favAll");
+    if (all) {
+      all.classList.toggle("is-on", on);
+      all.innerHTML = on
+        ? '<svg><use href="#i-check"/></svg>已收藏' + favKindLabel(kind)
+        : '<svg><use href="#i-bookmark"/></svg>收藏' + favKindLabel(kind);
+    }
+
+    favCache.phrases = (kind === "sentence") ? favPhrasesOf() : [];
+    favCache.words = (kind === "word") ? [] : favWordsOf(text);
+
+    var psec = $("favPhraseSec"), pbox = $("favPhrases");
+    if (psec) psec.hidden = !favCache.phrases.length;
+    if (pbox) pbox.innerHTML = favCache.phrases.map(function (c) {
+      return favChipHtml("phrase", c);
+    }).join("");
+
+    var wsec = $("favWordSec"), wbox = $("favWords");
+    if (wsec) wsec.hidden = !favCache.words.length;
+    if (wbox) wbox.innerHTML = favCache.words.map(function (c) {
+      return favChipHtml("word", c);
+    }).join("");
+  }
+
+  function toggleFavChip(kind, key) {
+    var now = false;
+    if (kind === "phrase") {
+      var pc = favCache.phrases.filter(function (c) { return c.key === key; })[0];
+      if (!pc) return;
+      now = window.Store.togglePhraseItem({ en: pc.key, zh: pc.zh, src: favSrc() });
+    } else {
+      var low = String(key).toLowerCase();
+      var wc = favCache.words.filter(function (c) { return c.key.toLowerCase() === low; })[0];
+      if (!wc) return;
+      now = window.Store.toggleWordItem({
+        word: wc.key, ipa: wc.ipa, pos: wc.pos, zh: wc.zh, src: favSrc()
+      });
+    }
+    toast(now ? "已收藏 " + key : "已取消收藏 " + key);
+    renderFavSheet();
+    syncUnitFav();
+    syncLessonFav();
+    if (window.UI && window.UI.refreshHome) window.UI.refreshHome();
+  }
+
+  function bindFavSheet() {
+    if (_favBound) return;
+    _favBound = true;
+    var mask = $("maskFav");
+    if (!mask) return;
+    mask.addEventListener("click", function (e) {
+      if (e.target.closest("#favAll")) {
+        var u = (P.mode === "dictation") ? curUnit() : null;
+        toggleFavPayload(unitFavPayload(u));
+        renderFavSheet();
+        syncUnitFav();
+        syncLessonFav();
+        return;
+      }
+      var chip = e.target.closest(".fav-chip");
+      if (chip && chip.dataset) toggleFavChip(chip.dataset.kind, chip.dataset.key);
+    });
+  }
+
+  function openFavSheet() {
+    if (!P.open || !P.sentence) return;
+    var u = (P.mode === "dictation") ? curUnit() : null;
+    if (u && u.kind === "word") { toggleFavorite(); return; }
+    bindFavSheet();
+    renderFavSheet();
+    if (window.VKeyboard) { try { window.VKeyboard.dismiss(); } catch (e) {} }
+    if (window.UI && window.UI.openMask) window.UI.openMask("maskFav");
+    else { var m = $("maskFav"); if (m) m.hidden = false; }
   }
 
   /* ---------- 点击空白收起键盘 ---------- */
@@ -927,6 +1132,7 @@
     $("unitDone").hidden = false;
     $("pane-unit").hidden = true;
     $("practice").classList.add("is-unit-done");
+    syncUnitFav();
     window.Sfx.success();
 
     if (u.kind === "sentence") {
@@ -1636,6 +1842,7 @@
       nextB.disabled = !hasNext;
       nextB.textContent = hasNext ? "下一关" : "已是最后一关";
     }
+    syncLessonFav();
     if (window.UI && window.UI.openMask) window.UI.openMask("maskLessonDone");
     else { var m = document.getElementById("maskLessonDone"); if (m) m.hidden = false; }
     /* 成功页要占满屏幕：收起内置键盘，否则会挡住统计和按钮 */
@@ -1854,6 +2061,7 @@
 
     /* 收藏 / 取消收藏 */
     toggleFav: function () { toggleFavorite(); },
+    openFavSheet: openFavSheet,
 
     lookupCurrent: function () {
       if (!P.sentence) return;
