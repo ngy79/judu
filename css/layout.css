@@ -1615,6 +1615,45 @@ body.is-ready .boot { opacity: 0; visibility: hidden; pointer-events: none; }
 }
 .wdd-practice:hover { background: var(--brand-deep); }
 
+/* 单词卡：词性释义 / 语法角色 / 例句 2.0 */
+.wdd-tag {
+  display: inline-flex; align-items: center; height: 20px;
+  padding: 0 8px; margin-bottom: 6px;
+  border-radius: 999px; background: var(--brand-soft); color: var(--brand-deep);
+  font-size: 10.5px; font-weight: 700; letter-spacing: .06em;
+}
+.wdd-top-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+.wdd-close {
+  width: 34px; height: 34px; border-radius: 50%;
+  display: grid; place-items: center;
+  color: var(--ink-3); background: var(--surface-2);
+}
+.wdd-close svg { width: 16px; height: 16px; }
+.wdd-noipa { font-family: inherit; color: var(--ink-4); font-size: 12px; }
+.wdd-defs { padding: 12px 14px; border-radius: 12px; background: var(--surface-2); }
+.wdd-def { display: flex; gap: 10px; align-items: flex-start; }
+.wdd-def + .wdd-def { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line-soft); }
+.wdd-pos {
+  flex: none; min-width: 38px; padding-top: 1px;
+  font-size: 11px; font-weight: 800; color: var(--brand-deep); letter-spacing: .02em;
+}
+.wdd-senses p { font-size: 13.5px; line-height: 1.65; color: var(--ink-2); }
+.wdd-senses p + p { margin-top: 3px; }
+.wdd-role {
+  font-size: 12.5px; line-height: 1.65; color: var(--ink-2);
+  padding: 10px 12px; border-radius: 10px;
+  background: #F8FAF9; border: 1px solid var(--line-soft);
+}
+.wd-ex { position: relative; padding: 10px 34px 10px 0; }
+.wd-ex-spk {
+  position: absolute; right: 0; top: 8px;
+  width: 26px; height: 26px; border-radius: 50%;
+  display: grid; place-items: center;
+  color: var(--ink-3); background: var(--surface-2);
+}
+.wd-ex-spk svg { width: 13px; height: 13px; }
+.nb-en .tap-word:active { color: var(--brand-deep); }
+
 /* ===========================================================
    我的
    =========================================================== */

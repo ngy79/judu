@@ -715,44 +715,207 @@
     });
   }
 
+  /* ---------- 单词卡：词性与释义 / 语法角色 / 例句 / 读音 / 收藏 ---------- */
+  function posTokens(pos) {
+    return String(pos || "").split("/").map(function (x) { return x.trim().toLowerCase(); });
+  }
+
+  function posRoleHint(pos) {
+    var t = posTokens(pos);
+    function has() {
+      var keys = Array.prototype.slice.call(arguments);
+      return t.some(function (x) { return keys.indexOf(x) > -1; });
+    }
+    var hints = [];
+    if (has("n.")) hints.push("名词，常作主语或宾语");
+    if (has("v.", "vt.", "vi.")) hints.push("动词，常作谓语");
+    if (has("adj.")) hints.push("形容词，常作定语或表语");
+    if (has("adv.")) hints.push("副词，修饰动词或形容词");
+    if (has("prep.")) hints.push("介词，引导介词短语");
+    if (has("pron.")) hints.push("代词，代替名词");
+    if (has("conj.")) hints.push("连词，连接句子成分");
+    if (has("num.")) hints.push("数词");
+    if (has("art.")) hints.push("冠词，限定名词");
+    if (has("int.")) hints.push("感叹词");
+    return hints.slice(0, 2).join("；");
+  }
+
+  /* 在带语块的句子里找出该词的成分：主语 / 谓语 / 宾语… */
+  function roleInSentence(raw, sentence) {
+    if (!sentence || !sentence.chunks || !sentence.chunks.length) return "";
+    var core = String(raw || "").toLowerCase().replace(/^[^a-z']+|[^a-z']+$/g, "");
+    if (!core) return "";
+    var re = new RegExp("(^|[^a-z'])" + core.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "([^a-z']|$)", "i");
+    var out = "";
+    sentence.chunks.forEach(function (c) {
+      if (out) return;
+      (c.parts || []).forEach(function (p) {
+        if (out) return;
+        if (!re.test(String(p.t || ""))) return;
+        var partRole = p.role || "";
+        var chunkRole = c.role || "";
+        if (partRole && chunkRole && partRole !== chunkRole) {
+          out = "本句作 " + partRole + "（在「" + (c.zh || p.zh || p.t || "") + "」中，整体作" + chunkRole + "）";
+        } else {
+          out = "本句作 " + (partRole || chunkRole || "句子成分") + (p.zh ? "（" + p.zh + "）" : "");
+        }
+      });
+    });
+    return out;
+  }
+
+  /* 在全部课程里按英文原文找到句子对象（带 chunks 时可精确到句子成分） */
+  function findCourseSentence(text) {
+    var list = window.Store.courses();
+    for (var i = 0; i < list.length; i++) {
+      var sents = list[i].sentences || [];
+      for (var j = 0; j < sents.length; j++) {
+        if (sents[j] && sents[j].en === text) {
+          return { sentence: sents[j], courseId: list[i].id, idx: j, courseTitle: list[i].title };
+        }
+      }
+    }
+    return null;
+  }
+
   function openWordDetail(w) {
     curWord = w;
     $("wddWord").textContent = w.word;
-    $("wddIpa").innerHTML = esc(w.ipa || "") + (w.pos ? "<em>" + esc(w.pos) + "</em>" : "");
-    $("wddMean").textContent = w.zh || "本地词典暂未收录";
+    var extra = [];
+    if (w.base && String(w.base).toLowerCase() !== String(w.word).toLowerCase()) extra.push("原形 " + w.base);
+    $("wddIpa").innerHTML = (w.ipa ? esc(w.ipa) : '<span class="wdd-noipa">点击右侧喇叭听发音</span>') +
+      (extra.length ? "<em>" + esc(extra.join(" · ")) + "</em>" : "");
+
+    var defsHost = $("wddDefs");
+    defsHost.innerHTML = "";
+    var defs = (w.defs && w.defs.length) ? w.defs : null;
+    if (!defs) {
+      var senses = String(w.zh || "词典释义整理中").split(/；/).map(function (s) { return s.trim(); }).filter(Boolean);
+      defs = [{ pos: w.pos || "", senses: senses.length ? senses : ["词典释义整理中"] }];
+    }
+    defs.forEach(function (d) {
+      var row = document.createElement("div");
+      row.className = "wdd-def";
+      var posHtml = d.pos ? '<span class="wdd-pos">' + esc(d.pos) + "</span>" : "";
+      var list = d.senses || [d.zh || ""];
+      row.innerHTML = posHtml + '<div class="wdd-senses">' + list.map(function (s) {
+        return "<p>" + esc(s) + "</p>";
+      }).join("") + "</div>";
+      defsHost.appendChild(row);
+    });
+
+    var role = w.role || (w.pos ? "词性提示：" + posRoleHint(w.pos) : "");
+    if ($("wddRoleSec")) $("wddRoleSec").hidden = !role;
+    if ($("wddRole")) $("wddRole").textContent = role;
+
     var ex = $("wddEx");
     ex.innerHTML = "";
     var hasEx = !!(w.examples && w.examples.length);
-    var exSec = ex.parentElement;
-    if (exSec) exSec.hidden = !hasEx;
+    if ($("wddExSec")) $("wddExSec").hidden = !hasEx;
+    var hl = [w.word, w.base].filter(Boolean).map(function (x) {
+      return String(x).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    }).join("|");
     (w.examples || []).forEach(function (e) {
       var div = document.createElement("div");
       div.className = "wd-ex";
-      var re = new RegExp("\\b(" + w.word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")\\b", "i");
-      div.innerHTML = "<b>" + esc(e.en).replace(re, "<em>$1</em>") + "</b>" +
+      var html = esc(e.en);
+      if (hl) html = html.replace(new RegExp("\\b(" + hl + ")\\b", "gi"), "<em>$1</em>");
+      div.innerHTML = '<button class="wd-ex-spk" type="button" title="朗读例句"><svg><use href="#i-volume"/></svg></button>' +
+        "<b>" + html + "</b>" +
         "<span>" + esc(e.zh || "") + "</span>";
+      div.querySelector(".wd-ex-spk").addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        if (window.Speech) {
+          window.Speech.resume && window.Speech.resume();
+          window.Speech.speak(e.en);
+        }
+      });
       ex.appendChild(div);
     });
-    $("wddSrc").textContent = w.srcLabel || ("在课程句子里出现 " + (w.count || 0) + " 次");
-    var saved = !!savedWordSet()[w.word.toLowerCase()];
-    $("wddSave").textContent = saved ? "已在生词本" : "加入生词本";
-    $("wddSave").classList.toggle("is-on", saved);
-    $("wddPractice").disabled = !hasEx;
-    $("wddPractice").hidden = !hasEx;
+
+    $("wddSrc").textContent = w.srcLabel || (w.count ? "在课程句子里出现 " + w.count + " 次" : "");
+    var savedSet = savedWordSet();
+    var saved = savedSet[String(w.word).toLowerCase()] || (w.base && savedSet[String(w.base).toLowerCase()]);
+    $("wddSave").textContent = saved ? "已收藏 · 点击取消" : "收藏到生词本";
+    $("wddSave").classList.toggle("is-on", !!saved);
+    var practiceEx = (w.examples || []).filter(function (e) {
+      return e.courseId && typeof e.idx === "number";
+    })[0];
+    $("wddPractice").disabled = !practiceEx;
+    $("wddPractice").hidden = !practiceEx;
     openMask("maskWordDetail");
+  }
+
+  /* 点任意单词 → 打开完整单词卡（释义 / 语法角色 / 例句 / 收藏） */
+  function openWordCard(raw, sentence, opts) {
+    opts = opts || {};
+    var entry = opts.entry || {};
+    var d = (window.Dict && window.Dict.lookup) ? window.Dict.lookup(raw) : null;
+    var e = (window.Dict && window.Dict.describe) ? window.Dict.describe(raw) : {};
+    var word = entry.w || e.word || String(raw || "");
+    var base = (d && d.form && d.form !== word.toLowerCase()) ? d.form : "";
+    var examples = [], seen = {};
+    function addEx(x) {
+      if (!x || !x.en) return;
+      var key = String(x.en);
+      if (seen[key]) return;
+      seen[key] = 1;
+      examples.push({
+        en: x.en,
+        zh: x.zh || "",
+        courseId: x.courseId || opts.courseId,
+        idx: (typeof x.idx === "number") ? x.idx : opts.idx
+      });
+    }
+    if (sentence && sentence.en) addEx(sentence);
+    var keys = [word.toLowerCase()];
+    if (base) keys.push(base.toLowerCase());
+    var hit = wordsList().filter(function (w) { return keys.indexOf(w.word.toLowerCase()) > -1; })[0];
+    if (hit) (hit.examples || []).forEach(addEx);
+    examples = examples.slice(0, 3);
+
+    var role = roleInSentence(raw, sentence);
+    if (!role && examples.length && examples[0].courseId && typeof examples[0].idx === "number") {
+      var exCourse = window.Store.course(examples[0].courseId);
+      var exSent = exCourse && exCourse.sentences && exCourse.sentences[examples[0].idx];
+      if (exSent) role = roleInSentence(raw, exSent);
+    }
+
+    openWordDetail({
+      word: word,
+      base: base,
+      ipa: entry.ipa || (d && d.ipa) || e.ipa || "",
+      pos: entry.pos || (d && d.pos) || e.pos || "",
+      zh: entry.zh || (d && d.zh) || e.zh || "",
+      count: hit ? hit.count : 0,
+      role: role,
+      examples: examples,
+      src: opts.src || "",
+      srcLabel: opts.srcLabel || opts.src || (sentence ? "课程原句" : "")
+    });
+    if (window.Store.state.settings.clickWordPlay && window.Speech && word) {
+      try {
+        window.Speech.resume && window.Speech.resume();
+        window.Speech.speakWord(word);
+      } catch (err) {}
+    }
   }
 
   function toggleWordSave() {
     if (!curWord) return;
-    var saved = savedWordSet()[curWord.word.toLowerCase()];
+    var set = savedWordSet();
+    var saved = set[String(curWord.word).toLowerCase()] ||
+      (curWord.base && set[String(curWord.base).toLowerCase()]);
     if (saved) {
       window.Store.removeNotebook(saved.id);
     } else {
       window.Store.addWord({ word: curWord.word, ipa: curWord.ipa, pos: curWord.pos, zh: curWord.zh, src: curWord.src || "课程词库" });
     }
-    var now = !!savedWordSet()[curWord.word.toLowerCase()];
-    $("wddSave").textContent = now ? "已在生词本" : "加入生词本";
-    $("wddSave").classList.toggle("is-on", now);
+    set = savedWordSet();
+    var now = set[String(curWord.word).toLowerCase()] ||
+      (curWord.base && set[String(curWord.base).toLowerCase()]);
+    $("wddSave").textContent = now ? "已收藏 · 点击取消" : "收藏到生词本";
+    $("wddSave").classList.toggle("is-on", !!now);
     renderWordBook();
     renderNotebook();
     refreshHome();
@@ -1023,11 +1186,12 @@
         card.innerHTML =
           '<span class="nb-kind nb-kind-' + (n.kind === "phrase" ? "phrase" : "sentence") + '">' +
             (n.kind === "phrase" ? "词组" : "句子") + "</span>" +
-          '<div class="nb-en">' + esc(n.en) + "</div>" +
+          '<div class="nb-en"></div>' +
           '<div class="nb-zh">' + esc(n.zh || "") + "</div>" +
           (n.src ? '<div class="nb-src">' + esc(n.src) + "</div>" : "") +
           '<button class="nb-play" title="朗读"><svg><use href="#i-volume"/></svg></button>' +
           '<button class="nb-del" title="移除"><svg><use href="#i-trash"/></svg></button>';
+        renderNbSentence(q(".nb-en", card), n);
       }
 
       var play = q(".nb-play", card);
@@ -1053,28 +1217,40 @@
     });
   }
 
+  /* 生词本里的词组 / 句子：逐词可点，打开单词卡 */
+  function renderNbSentence(host, n) {
+    if (!host) return;
+    host.innerHTML = "";
+    var parts = String(n.en || "").match(/[A-Za-z][A-Za-z'\-]*|[^A-Za-z]+/g) || [];
+    parts.forEach(function (p) {
+      if (/^[A-Za-z]/.test(p)) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "tap-word";
+        b.textContent = p;
+        b.addEventListener("click", function (ev) {
+          ev.stopPropagation();
+          var found = findCourseSentence(n.en);
+          openWordCard(p, found ? found.sentence : { en: n.en, zh: n.zh }, {
+            src: n.src || "",
+            srcLabel: n.src || "生词本收藏",
+            courseId: found ? found.courseId : "",
+            idx: found ? found.idx : undefined
+          });
+        });
+        host.appendChild(b);
+      } else {
+        host.appendChild(document.createTextNode(p));
+      }
+    });
+  }
+
   /* 点生词本里的单词：打开完整详情（音标 / 发音 / 释义 / 例句 / 收藏） */
   function openNotebookWord(n) {
-    var raw = String(n.word || "");
-    var dict = window.Dict ? window.Dict.lookup(raw) : null;
-    /* 收藏的可能是变形词（gave / running），用词典原形再找一次例句 */
-    var keys = [raw.toLowerCase()];
-    if (dict && dict.form) keys.push(String(dict.form).toLowerCase());
-    var hit = null;
-    wordsList().some(function (w) {
-      if (keys.indexOf(w.word.toLowerCase()) > -1) { hit = w; return true; }
-      return false;
-    });
-    var e = (!hit && window.Dict) ? window.Dict.describe(raw) : {};
-    openWordDetail({
-      word: raw,
-      ipa: n.ipa || (hit && hit.ipa) || e.ipa || "",
-      pos: n.pos || (hit && hit.pos) || e.pos || "",
-      zh: n.zh || (hit && hit.zh) || e.zh || "",
-      examples: hit ? (hit.examples || []) : [],
-      count: hit ? (hit.count || 0) : 0,
+    openWordCard(String(n.word || ""), null, {
       src: n.src || "",
-      srcLabel: n.src || (hit ? "在课程句子里出现 " + hit.count + " 次" : "生词本")
+      srcLabel: n.src || "生词本收藏",
+      entry: { ipa: n.ipa || "", pos: n.pos || "", zh: n.zh || "" }
     });
   }
 
@@ -1745,6 +1921,7 @@
     });
     $("wddSave").addEventListener("click", toggleWordSave);
     $("wddPractice").addEventListener("click", practiceCurWord);
+    if ($("wddClose")) $("wddClose").addEventListener("click", function () { closeMask("maskWordDetail"); });
 
     /* 模式弹窗 */
     $("btnStartPractice").addEventListener("click", function () {
@@ -2020,6 +2197,7 @@
     openSettings: openSettings,
     openTutor: openTutor,
     showWord: showWord,
+    openWordCard: openWordCard,
     closeMask: closeMask,
     openMask: openMask,
     previewWord: function (name) {
@@ -2030,18 +2208,16 @@
     },
     /* 阅读器等场景：按词典/故事生词卡直接打开单词详情 */
     openDictWord: function (raw, info, srcLabel) {
-      var e = window.Dict ? window.Dict.describe(raw) : {};
-      var w = {
-        word: (info && info.w) || e.word || String(raw).replace(/[.,!?;:"“”]/g, ""),
-        ipa: (info && info.ipa) || e.ipa || "",
-        pos: (info && info.pos) || e.pos || "",
-        zh: (info && info.zh) || e.zh || "",
-        examples: [],
-        count: 0,
+      openWordCard(raw, null, {
         src: srcLabel || "阅读故事",
-        srcLabel: srcLabel || "阅读故事"
-      };
-      openWordDetail(w);
+        srcLabel: srcLabel || "阅读故事",
+        entry: {
+          w: info && info.w,
+          ipa: info && info.ipa,
+          pos: info && info.pos,
+          zh: info && info.zh
+        }
+      });
     }
   };
 })();

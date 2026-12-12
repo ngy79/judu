@@ -262,6 +262,19 @@
     more: { ipa: "/mɔːr/", pos: "adv./adj.", zh: "更多；更" }
   };
 
+  /* 课程扩充词库（dict-ext.js）：只补缺失词条和字段，精编词条优先 */
+  var EXT = window.DICT_EXT || {};
+  Object.keys(EXT).forEach(function (k) {
+    var e = EXT[k];
+    if (!e || !e.length) return;
+    if (!L[k]) {
+      L[k] = { ipa: e[2] || "", pos: e[0] || "", zh: e[1] || "" };
+    } else {
+      if (!L[k].ipa && e[2]) L[k].ipa = e[2];
+      if (!L[k].zh && e[1]) L[k].zh = e[1];
+    }
+  });
+
   var cache = {};
 
   function norm(w) {
@@ -316,7 +329,7 @@
         word: raw.replace(/[.,!?;:"“”]/g, ""),
         ipa: "",
         pos: "",
-        zh: "本地词典暂未收录，可点「问助教」让我按句子语境解释。"
+        zh: "词典释义整理中，可先听发音、看例句并收藏。"
       };
     },
 

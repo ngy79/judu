@@ -627,8 +627,6 @@
         ? '<svg><use href="#i-check"/></svg>已收藏'
         : '<svg><use href="#i-bookmark"/></svg>收藏';
     }
-    var more = $("udFavMore");
-    if (more) more.hidden = !(u && u.kind !== "word");
   }
 
   function syncResultFav() {
@@ -660,131 +658,9 @@
     syncLessonFav();
   }
 
-  /* ---------- 逐词 / 逐词组收藏面板 ---------- */
-  var favCache = { phrases: [], words: [] };
-  var _favBound = false;
-
-  function escFav(s) {
-    return String(s == null ? "" : s)
-      .replace(/&/g, "&amp;").replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-  }
-
-  function favWordsOf(text) {
-    var seen = {};
-    var out = [];
-    tokenize(text).forEach(function (t) {
-      var core = String(t.core || "").trim();
-      var low = core.toLowerCase();
-      if (!low || seen[low]) return;
-      seen[low] = 1;
-      var d = (window.Dict && window.Dict.lookup) ? window.Dict.lookup(core) : null;
-      var zh = (d && d.zh) || zhOfWord(P.sentence, core) || "";
-      if (zh === "—") zh = "";
-      out.push({ key: core, ipa: (d && d.ipa) || "", pos: (d && d.pos) || "", zh: zh });
-    });
-    return out;
-  }
-
-  function favPhrasesOf() {
-    if (!P.sentence) return [];
-    return mergeShortChunks(chunkUnitsOf(P.sentence)).map(function (c) {
-      return { key: c.text, zh: c.zh || "" };
-    });
-  }
-
-  function favChipHtml(kind, item) {
-    var on = window.Store.inNotebook(kind, item.key);
-    return '<button class="fav-chip' + (on ? " is-on" : "") + '" data-kind="' + kind +
-      '" data-key="' + escFav(item.key) + '">' +
-      '<b>' + escFav(item.key) + '</b>' +
-      (item.zh ? '<small>' + escFav(item.zh) + '</small>' : "") +
-      '<i class="fav-tick"><svg><use href="#i-check"/></svg></i></button>';
-  }
-
-  function renderFavSheet() {
-    if (!P.sentence) return;
-    var u = (P.mode === "dictation") ? curUnit() : null;
-    var kind = u ? u.kind : "sentence";
-    var text = u ? u.text : P.sentence.en;
-    var zh = u ? (u.zh || "") : (P.sentence.zh || "");
-    var p = unitFavPayload(u);
-    var on = isFavPayload(p);
-
-    if ($("favSub")) $("favSub").textContent = text + (zh ? " · " + zh : "");
-    var all = $("favAll");
-    if (all) {
-      all.classList.toggle("is-on", on);
-      all.innerHTML = on
-        ? '<svg><use href="#i-check"/></svg>已收藏' + favKindLabel(kind)
-        : '<svg><use href="#i-bookmark"/></svg>收藏' + favKindLabel(kind);
-    }
-
-    favCache.phrases = (kind === "sentence") ? favPhrasesOf() : [];
-    favCache.words = (kind === "word") ? [] : favWordsOf(text);
-
-    var psec = $("favPhraseSec"), pbox = $("favPhrases");
-    if (psec) psec.hidden = !favCache.phrases.length;
-    if (pbox) pbox.innerHTML = favCache.phrases.map(function (c) {
-      return favChipHtml("phrase", c);
-    }).join("");
-
-    var wsec = $("favWordSec"), wbox = $("favWords");
-    if (wsec) wsec.hidden = !favCache.words.length;
-    if (wbox) wbox.innerHTML = favCache.words.map(function (c) {
-      return favChipHtml("word", c);
-    }).join("");
-  }
-
-  function toggleFavChip(kind, key) {
-    var now = false;
-    if (kind === "phrase") {
-      var pc = favCache.phrases.filter(function (c) { return c.key === key; })[0];
-      if (!pc) return;
-      now = window.Store.togglePhraseItem({ en: pc.key, zh: pc.zh, src: favSrc() });
-    } else {
-      var low = String(key).toLowerCase();
-      var wc = favCache.words.filter(function (c) { return c.key.toLowerCase() === low; })[0];
-      if (!wc) return;
-      now = window.Store.toggleWordItem({
-        word: wc.key, ipa: wc.ipa, pos: wc.pos, zh: wc.zh, src: favSrc()
-      });
-    }
-    toast(now ? "已收藏 " + key : "已取消收藏 " + key);
-    renderFavSheet();
-    syncUnitFav();
-    syncLessonFav();
-    if (window.UI && window.UI.refreshHome) window.UI.refreshHome();
-  }
-
-  function bindFavSheet() {
-    if (_favBound) return;
-    _favBound = true;
-    var mask = $("maskFav");
-    if (!mask) return;
-    mask.addEventListener("click", function (e) {
-      if (e.target.closest("#favAll")) {
-        var u = (P.mode === "dictation") ? curUnit() : null;
-        toggleFavPayload(unitFavPayload(u));
-        renderFavSheet();
-        syncUnitFav();
-        syncLessonFav();
-        return;
-      }
-      var chip = e.target.closest(".fav-chip");
-      if (chip && chip.dataset) toggleFavChip(chip.dataset.kind, chip.dataset.key);
-    });
-  }
-
+  /* 逐词下钻面板已移除：单词收藏统一在单词卡里完成 */
   function openFavSheet() {
-    if (!P.open || !P.sentence) return;
-    var u = (P.mode === "dictation") ? curUnit() : null;
-    if (u && u.kind === "word") { toggleFavorite(); return; }
-    bindFavSheet();
-    renderFavSheet();
-    if (window.VKeyboard) { try { window.VKeyboard.dismiss(); } catch (e) {} }
-    if (window.UI && window.UI.openMask) window.UI.openMask("maskFav");
-    else { var m = $("maskFav"); if (m) m.hidden = false; }
+    toggleFavorite();
   }
 
   /* ---------- 点击空白收起键盘 ---------- */
@@ -1160,7 +1036,7 @@
     showTapMeaning(meanHost, core);
   }
 
-  function renderTapWords(host, text, meanHost) {
+  function renderTapWords(host, text, meanHost, ctx) {
     if (!host) return;
     host.innerHTML = "";
     if (meanHost) { meanHost.hidden = true; meanHost.innerHTML = ""; }
@@ -1176,7 +1052,16 @@
           var ons = host.querySelectorAll(".tap-word.is-on");
           for (var k = 0; k < ons.length; k++) ons[k].classList.remove("is-on");
           b.classList.add("is-on");
-          speakTapWord(tk.core, meanHost);
+          var sentence = (ctx && ctx.sentence) || P.sentence;
+          if (window.UI && window.UI.openWordCard) {
+            window.UI.openWordCard(tk.core, sentence, {
+              src: (ctx && ctx.src) || favSrc(),
+              courseId: P.course ? P.course.id : "",
+              idx: P.idx
+            });
+          } else {
+            speakTapWord(tk.core, meanHost);
+          }
         });
         host.appendChild(b);
       } else {
