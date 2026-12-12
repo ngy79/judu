@@ -1,13 +1,14 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>句读 · 整句听写</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2300A870'/%3E%3Ctext x='16' y='23' font-size='19' font-family='serif' fill='white' text-anchor='middle'%3E%E5%8F%A5%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/base.css?v=20261212e">
-<link rel="stylesheet" href="css/layout.css?v=20261212e">
-<link rel="stylesheet" href="css/practice.css?v=20261212e">
+<link rel="stylesheet" href="css/base.css?v=20261212f">
+<link rel="stylesheet" href="css/layout.css?v=20261212f">
+<link rel="stylesheet" href="css/practice.css?v=20261212f">
+<link rel="stylesheet" href="css/reading.css?v=20261212f">
 <script>
   /* 兜底：脚本异常时也不要一直卡在骨架页 */
   setTimeout(function () {
@@ -83,7 +84,7 @@
         <button class="nav-item is-active" data-nav="start" data-view="home" data-focus="top"><svg><use href="#i-home"/></svg><span>开始</span></button>
         <button class="nav-item" data-nav="sentences" data-view="sentences"><svg><use href="#i-book"/></svg><span>句子库</span><em class="nav-badge" id="navSentences">28</em></button>
         <button class="nav-item" data-nav="shop" data-view="courses"><svg><use href="#i-cart"/></svg><span>课程商城</span></button>
-        <button class="nav-item" data-nav="article" data-view="courses" data-focus="article"><svg><use href="#i-article"/></svg><span>文章跟打</span></button>
+        <button class="nav-item" data-nav="reading" data-view="reading"><svg><use href="#i-article"/></svg><span>阅读故事</span></button>
         <button class="nav-item" data-nav="phonetics" data-view="phonetics"><svg><use href="#i-ipa"/></svg><span>音标专题</span></button>
         <button class="nav-item" data-nav="notebook" data-view="notebook"><svg><use href="#i-cards"/></svg><span>生词本</span><em class="nav-badge nav-badge-soft" id="navCount">0</em></button>
       </div>
@@ -199,6 +200,66 @@
           <div class="seg seg-cat" id="courseFilter"></div>
         </div>
         <div class="course-groups" id="courseGrid"></div>
+      </section>
+
+      <section class="view" id="view-reading">
+        <div class="page-head">
+          <div>
+            <h1>阅读故事</h1>
+            <p class="page-sub">分级短篇故事。先看生词和语法，再读整篇；点任意单词就能听发音、看词性和释义。</p>
+          </div>
+        </div>
+
+        <div class="rd-filter" id="rdFilter">
+          <button class="seg-item is-on" data-rlv="all">全部</button>
+          <button class="seg-item" data-rlv="A1">A1 入门</button>
+          <button class="seg-item" data-rlv="A2">A2 初级</button>
+          <button class="seg-item" data-rlv="B1">B1 中级</button>
+        </div>
+
+        <div class="rd-grid" id="rdGrid"></div>
+      </section>
+
+      <section class="view" id="view-reader">
+        <div class="rdr-wrap">
+          <header class="rdr-top">
+            <button class="pg-back rdr-back" id="rdrBack" title="返回阅读列表"><svg><use href="#i-left"/></svg></button>
+            <div class="rdr-title">
+              <h1 id="rdrTitle">Story</h1>
+              <p id="rdrSub"></p>
+            </div>
+            <button class="rdr-listen" id="rdrListen" title="朗读整篇"><svg><use href="#i-volume"/></svg><span>听全文</span></button>
+          </header>
+
+          <div class="rdr-meta" id="rdrMeta"></div>
+
+          <div class="rdr-mode" id="rdrMode">
+            <button class="rdr-mode-btn is-on" data-rmode="en">纯英文</button>
+            <button class="rdr-mode-btn" data-rmode="both">中英对照</button>
+          </div>
+
+          <details class="rdr-preview" id="rdrPreview" open>
+            <summary>
+              <span>读前预习</span>
+              <em id="rdrPreviewHint">生词与语法</em>
+            </summary>
+            <div class="rdr-sec">
+              <h3>生词预习</h3>
+              <p class="rdr-sec-tip">点一下生词，就能听发音、看词性、收进生词本。</p>
+              <div class="rdr-vocab" id="rdrVocab"></div>
+            </div>
+            <div class="rdr-sec">
+              <h3>语法点</h3>
+              <div class="rdr-grammar" id="rdrGrammar"></div>
+            </div>
+          </details>
+
+          <article class="rdr-body" id="rdrBody"></article>
+
+          <button class="rdr-practice" id="rdrPractice">
+            <svg><use href="#i-play"/></svg>用这个故事做跟打练习
+          </button>
+        </div>
       </section>
 
       <section class="view" id="view-words">
@@ -533,7 +594,7 @@ My name is Li Ming. | 我叫李明。"></textarea>
         <div class="typing-input-wrap">
           <input class="typing-input" id="typingInput" spellcheck="false" autocomplete="off" placeholder="输入这个单词…">
         </div>
-        <div class="typing-dots" id="typingDots"></div>
+        <div class="typing-progress" id="typingProgress"></div>
       </div>
 
       <div class="feedback" id="feedback" hidden></div>
@@ -937,21 +998,22 @@ My name is Li Ming. | 我叫李明。"></textarea>
 
 <div class="toast" id="toast"></div>
 
-<script defer src="js/data.js?v=20261212e"></script>
-<script defer src="js/scenery.js?v=20261212e"></script>
-<script defer src="js/dict.js?v=20261212e"></script>
-<script defer src="js/phonetics.js?v=20261212e"></script>
-<script defer src="js/store.js?v=20261212e"></script>
-<script defer src="js/sfx.js?v=20261212e"></script>
-<script defer src="js/audio-pack.js?v=20261212e"></script>
-<script defer src="js/webtts.js?v=20261212e"></script>
-<script defer src="js/speech.js?v=20261212e"></script>
-<script defer src="js/grammar.js?v=20261212e"></script>
-<script defer src="js/practice.js?v=20261212e"></script>
-<script defer src="js/vkbd.js?v=20261212e"></script>
-<script defer src="js/settings.js?v=20261212e"></script>
-<script defer src="js/importer.js?v=20261212e"></script>
-<script defer src="js/ui.js?v=20261212e"></script>
-<script defer src="js/app.js?v=20261212e"></script>
+<script defer src="js/data.js?v=20261212f"></script>
+<script defer src="js/scenery.js?v=20261212f"></script>
+<script defer src="js/dict.js?v=20261212f"></script>
+<script defer src="js/phonetics.js?v=20261212f"></script>
+<script defer src="js/store.js?v=20261212f"></script>
+<script defer src="js/sfx.js?v=20261212f"></script>
+<script defer src="js/audio-pack.js?v=20261212f"></script>
+<script defer src="js/webtts.js?v=20261212f"></script>
+<script defer src="js/speech.js?v=20261212f"></script>
+<script defer src="js/grammar.js?v=20261212f"></script>
+<script defer src="js/practice.js?v=20261212f"></script>
+<script defer src="js/vkbd.js?v=20261212f"></script>
+<script defer src="js/settings.js?v=20261212f"></script>
+<script defer src="js/importer.js?v=20261212f"></script>
+<script defer src="js/ui.js?v=20261212f"></script>
+<script defer src="js/reading.js?v=20261212f"></script>
+<script defer src="js/app.js?v=20261212f"></script>
 </body>
 </html>

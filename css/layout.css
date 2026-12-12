@@ -303,7 +303,6 @@
   border-top: 1px solid var(--line-soft);
   font-size: 11px; color: var(--ink-4);
 }
-.course-meta .dotsep { width: 3px; height: 3px; border-radius: 50%; background: var(--ink-4); }
 .course-prog { margin-left: auto; display: flex; align-items: center; gap: 6px; }
 .course-prog .track { width: 44px; height: 4px; border-radius: 99px; background: var(--surface-3); overflow: hidden; }
 .course-prog .track i { display: block; height: 100%; background: var(--brand); border-radius: 99px; }
@@ -808,7 +807,7 @@ body.nav-open .nav-scrim { opacity: 1; pointer-events: auto; }
   background: var(--brand); border-radius: 2px;
   animation: caret 1.06s steps(2) infinite;
 }
-.pv-dots { font-size: 20px; font-weight: 700; letter-spacing: .14em; color: var(--ink); }
+.pv-mask { font-size: 20px; font-weight: 700; letter-spacing: .18em; color: var(--ink); }
 
 .mdesc {
   font-size: 12px; line-height: 1.65; color: #858B94;
@@ -1184,13 +1183,6 @@ body.nav-open .nav-scrim { opacity: 1; pointer-events: auto; }
   background: var(--surface-2);
   border-bottom: 1px solid var(--line-soft);
 }
-.lib-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--brand); flex: none; }
-.lib-dot[data-pal="blue"] { background: #5787D0; }
-.lib-dot[data-pal="violet"] { background: #8069CA; }
-.lib-dot[data-pal="amber"] { background: #CB8F4A; }
-.lib-dot[data-pal="pink"] { background: #CA6D97; }
-.lib-dot[data-pal="dawn"] { background: #C0735C; }
-.lib-dot[data-pal="slate"] { background: #687691; }
 .lib-head b { font-size: 13px; font-weight: 680; letter-spacing: -.01em; }
 .lib-head small { margin-left: auto; font-size: 11px; color: var(--ink-4); }
 

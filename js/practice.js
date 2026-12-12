@@ -1696,12 +1696,8 @@
     P.finished = false;
     P.revealed = true;
 
-    var dots = $("typingDots");
-    dots.innerHTML = "";
-    P.typingWords.forEach(function () {
-      var i = document.createElement("i");
-      dots.appendChild(i);
-    });
+    var dots = $("typingProgress");
+    dots.textContent = "第 1 / " + P.typingWords.length + " 个单词";
 
     var inp = $("typingInput");
     inp.value = "";
@@ -1731,15 +1727,13 @@
         s.textContent = ch;
       } else {
         s.className = "tw-mask";
-        s.textContent = ch === " " ? " " : "·";
+        s.textContent = ch === " " ? " " : "_";
       }
       host.appendChild(s);
     }
 
-    var dots = $("typingDots").children;
-    for (var k = 0; k < dots.length; k++) {
-      dots[k].className = k < P.typingIdx ? "is-done" : (k === P.typingIdx ? "is-now" : "");
-    }
+    var dots = $("typingProgress");
+    if (dots) dots.textContent = "第 " + Math.min(P.typingIdx + 1, P.typingWords.length) + " / " + P.typingWords.length + " 个单词";
   }
 
   function onTypingInput() {

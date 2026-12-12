@@ -422,16 +422,6 @@
   transition: border-color .16s, box-shadow .16s;
 }
 .typing-input:focus { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(0,168,112,.1); }
-.typing-dots {
-  display: flex; gap: 5px; margin-top: 22px;
-}
-.typing-dots i {
-  width: 6px; height: 6px; border-radius: 50%;
-  background: var(--surface-3);
-  transition: background .2s, transform .2s;
-}
-.typing-dots i.is-done { background: var(--brand); }
-.typing-dots i.is-now { background: var(--brand); transform: scale(1.45); }
 
 /* ---------------- feedback / reveal ---------------- */
 .feedback {

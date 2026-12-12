@@ -87,6 +87,8 @@
     if (view === "phonetics") renderPhonetics();
     if (view === "sentences") renderSentences();
     if (view === "courses") { renderCourseChips(); renderCourses(); }
+    if (view === "reading" && window.Reading) window.Reading.renderList();
+    if (view === "reader" && window.Reading) window.Reading.renderReader();
     if (view === "words") renderWordBook();
     if (view === "me") renderMe();
     if (view === "home" && homeDirty) refreshHome(true);
@@ -96,7 +98,7 @@
       setCourseFilter("all");
       scrollTop();
     } else if (view === "courses") {
-      setCourseFilter(focus === "article" ? "article" : "all");
+      setCourseFilter("all");
       renderCourses();
       scrollTop();
     } else {
@@ -187,7 +189,7 @@
       "<h4>" + esc(c.title) + "</h4>" +
       "<p>" + esc(c.subtitle || "") + "</p>" +
       '<div class="course-meta">' +
-        "<span>" + total + " 句</span><i class=\"dotsep\"></i>" +
+        "<span>" + total + " 句</span>" +
         "<span>" + (c.outline && c.outline.length ? c.outline.length + " 节大纲" : levelName(c.level)) + "</span>" +
         '<div class="course-prog"><div class="track"><i style="width:' + pct + '%"></i></div><b>' + pct + "%</b></div>" +
       "</div>";
@@ -196,7 +198,10 @@
     if (window.Scenery && c.scene) thumb.style.backgroundImage = window.Scenery.cssUrl(c.scene, c.palette);
     else if (c.cover) thumb.style.background = c.cover;
 
-    card.addEventListener("click", function () { openCourse(c.id); });
+    card.addEventListener("click", function () {
+      if (c.type === "story" && window.Reading) { window.Reading.open(c.id); return; }
+      openCourse(c.id);
+    });
     return card;
   }
 
@@ -270,8 +275,7 @@
 
       var head = document.createElement("div");
       head.className = "lib-head";
-      head.innerHTML = '<span class="lib-dot" data-pal="' + esc(c.palette || "mint") + '"></span>' +
-        '<div class="lib-cat"><b>' + esc(c.title) + '</b>' +
+      head.innerHTML = '<div class="lib-cat"><b>' + esc(c.title) + '</b>' +
         '<small>已练 ' + (prog.done || []).length + ' / ' + cTotal + ' 句</small></div>' +
         '<div class="lib-prog"><i style="width:' + cPct + '%"></i></div>' +
         '<span class="lib-count">' + rows.length + ' 句</span>';
@@ -660,6 +664,9 @@
     $("wddMean").textContent = w.zh || "本地词典暂未收录";
     var ex = $("wddEx");
     ex.innerHTML = "";
+    var hasEx = !!(w.examples && w.examples.length);
+    var exSec = ex.parentElement;
+    if (exSec) exSec.hidden = !hasEx;
     (w.examples || []).forEach(function (e) {
       var div = document.createElement("div");
       div.className = "wd-ex";
@@ -668,12 +675,12 @@
         "<span>" + esc(e.zh || "") + "</span>";
       ex.appendChild(div);
     });
-    if (!ex.children.length) ex.innerHTML = '<p class="wd-empty">暂时没有例句</p>';
-    $("wddSrc").textContent = "在课程句子里出现 " + w.count + " 次";
+    $("wddSrc").textContent = w.srcLabel || ("在课程句子里出现 " + (w.count || 0) + " 次");
     var saved = !!savedWordSet()[w.word.toLowerCase()];
     $("wddSave").textContent = saved ? "已在生词本" : "加入生词本";
     $("wddSave").classList.toggle("is-on", saved);
-    $("wddPractice").disabled = !(w.examples && w.examples.length);
+    $("wddPractice").disabled = !hasEx;
+    $("wddPractice").hidden = !hasEx;
     openMask("maskWordDetail");
   }
 
@@ -683,7 +690,7 @@
     if (saved) {
       window.Store.removeNotebook(saved.id);
     } else {
-      window.Store.addWord({ word: curWord.word, ipa: curWord.ipa, pos: curWord.pos, zh: curWord.zh, src: "课程词库" });
+      window.Store.addWord({ word: curWord.word, ipa: curWord.ipa, pos: curWord.pos, zh: curWord.zh, src: curWord.src || "课程词库" });
     }
     var now = !!savedWordSet()[curWord.word.toLowerCase()];
     $("wddSave").textContent = now ? "已在生词本" : "加入生词本";
@@ -746,7 +753,7 @@
         '<div class="pv-line">I went to the theatre.<i class="pv-caret"></i></div>',
       typing:
         top +
-        '<div class="pv-dots">t·h·e·a·t·r·e</div>'
+        '<div class="pv-mask">t h _ _ _ _ _</div>'
     };
     return dict[modeId] || dict.dictation;
   }
@@ -1910,6 +1917,21 @@
       var list = wordsList();
       if (!list.length) return;
       var w = list.filter(function (x) { return x.word === name; })[0] || list[0];
+      openWordDetail(w);
+    },
+    /* 阅读器等场景：按词典/故事生词卡直接打开单词详情 */
+    openDictWord: function (raw, info, srcLabel) {
+      var e = window.Dict ? window.Dict.describe(raw) : {};
+      var w = {
+        word: (info && info.w) || e.word || String(raw).replace(/[.,!?;:"“”]/g, ""),
+        ipa: (info && info.ipa) || e.ipa || "",
+        pos: (info && info.pos) || e.pos || "",
+        zh: (info && info.zh) || e.zh || "",
+        examples: [],
+        count: 0,
+        src: srcLabel || "阅读故事",
+        srcLabel: srcLabel || "阅读故事"
+      };
       openWordDetail(w);
     }
   };
