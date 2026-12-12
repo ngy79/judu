@@ -32,7 +32,8 @@
   /* 从练习页弹出的面板：打开时先收起内置键盘，关闭后再叫回来 */
   var PRACTICE_MASKS = {
     maskSettings: 1, maskPracticeMenu: 1, maskStudy: 1, maskSentenceDetail: 1,
-    maskFeedback: 1, maskResetConfirm: 1, maskExit: 1, maskMode: 1, maskList: 1
+    maskFeedback: 1, maskResetConfirm: 1, maskExit: 1, maskMode: 1, maskList: 1,
+    maskLessons: 1
   };
 
   function openMask(id) {
@@ -1158,6 +1159,50 @@
   }
 
   /* ===========================================================
+     课时列表（切换课程）
+     =========================================================== */
+  function renderLessonList() {
+    var host = $("lessonList");
+    if (!host) return;
+    host.innerHTML = "";
+    var p = window.Practice.state;
+    var list = window.Store.courses() || [];
+
+    list.forEach(function (c, i) {
+      var n = (c.sentences || []).length;
+      var done = window.Store.progressOf(c.id).done || [];
+      var doneN = Math.min(n, done.length);
+      var on = !!(p.course && p.course.id === c.id);
+
+      var row = document.createElement("div");
+      row.className = "sl-row ls-row" + (on ? " is-on" : "");
+
+      var main = document.createElement("button");
+      main.className = "sl-main";
+      main.innerHTML =
+        '<span class="sl-num">' + (i + 1) + "</span>" +
+        '<span class="sl-txt"><b>' + esc(c.title || "") + "</b><small>" +
+        esc(c.subtitle || "") + " · " + n + " 句" +
+        (doneN ? " · 已练 " + doneN + "/" + n : "") + "</small></span>" +
+        (on ? '<span class="ls-flag">当前</span>' : "");
+
+      main.addEventListener("click", function () {
+        closeMask("maskLessons");
+        if (p.course && p.course.id === c.id) return;
+        /* 换课时保留当前练习模式与档位，从还没练过的第一句续上 */
+        var idx = 0;
+        for (var k = 0; k < n; k++) {
+          if (done.indexOf(k) < 0) { idx = k; break; }
+        }
+        window.Practice.open({ courseId: c.id, idx: idx, mode: p.mode, level: p.level });
+      });
+
+      row.appendChild(main);
+      host.appendChild(row);
+    });
+  }
+
+  /* ===========================================================
      查看学习内容（第二批）
      =========================================================== */
   var studyDetailIdx = 0;
@@ -1690,8 +1735,10 @@
     $("rsConfirm").addEventListener("click", resetCurrentCourse);
     document.addEventListener("fullscreenchange", syncFsVal);
     document.addEventListener("webkitfullscreenchange", syncFsVal);
-    $("pTitle").addEventListener("click", function () { renderSentenceList(); openMask("maskList"); });
+    $("pTitle").addEventListener("click", function () { renderLessonList(); openMask("maskLessons"); });
     $("pList").addEventListener("click", function () { renderSentenceList(); openMask("maskList"); });
+    $("pSub").addEventListener("click", function () { renderSentenceList(); openMask("maskList"); });
+    $("pBar").addEventListener("click", function () { renderSentenceList(); openMask("maskList"); });
 
     /* 配图 */
     function pickImage() { $("pImageFile").click(); }

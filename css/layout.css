@@ -653,6 +653,16 @@
 .sl-txt small { font-size: 11px; color: var(--ink-3); }
 .sl-flag { font-size: 10px; color: var(--brand-deep); font-weight: 700; }
 
+/* 课时列表：在句子列表样式上加一行副标题与「当前」标记 */
+.lesson-list { padding: 0 14px 18px; overflow-y: auto; max-height: 62vh; }
+.ls-row { padding: 11px 12px; }
+.ls-txt small { display: block; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ls-flag {
+  flex: none; padding: 3px 7px; border-radius: 999px;
+  font-size: 10px; font-weight: 700;
+  color: var(--brand-deep); background: var(--brand-soft);
+}
+
 .nav-toggle { display: none; }
 .nav-scrim {
   position: fixed; inset: 0; z-index: 65;
