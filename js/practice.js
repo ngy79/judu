@@ -528,6 +528,11 @@
       '<span class="res-stat"><em>' + wrongs + '</em>次写错</span>' +
       '<span class="res-stat res-tag">' + perf + '</span>';
 
+    /* 练完这一句：英文可点词发音 + 看意思，整句中文常显 */
+    renderTapWords($("resSentence"), P.sentence.en || "", $("resMeaning"));
+    var rz = $("resZh");
+    if (rz) rz.textContent = P.sentence.zh || "";
+
     /* 语法词块 */
     var gsHost = $("resGrammar");
     if (gsHost && P.sentence.chunks && P.sentence.chunks.length && st.showGrammar !== false) {
@@ -805,7 +810,7 @@
         zh = u.zh || "";
       }
     }
-    $("arEn").textContent = en;
+    renderTapWords($("arEn"), en, $("arMeaning"));
     $("arZh").textContent = zh;
     r.hidden = false;
   }
@@ -1117,6 +1122,60 @@
     if (b) b.classList.toggle("is-on", !!P.hintOn);
   }
 
+  /* ---------- 练完后的可点单词：点词发音 + 查看意思 ---------- */
+  function showTapMeaning(host, core) {
+    if (!host) return;
+    var d = (window.Dict && window.Dict.lookup) ? window.Dict.lookup(core) : null;
+    host.innerHTML = "";
+    if (!d || (!d.ipa && !d.zh)) { host.hidden = true; return; }
+    if (d.ipa) {
+      var b = document.createElement("b");
+      b.textContent = d.ipa;
+      host.appendChild(b);
+    }
+    var s = document.createElement("span");
+    s.textContent = d.zh || "";
+    host.appendChild(s);
+    host.hidden = false;
+  }
+
+  function speakTapWord(core, meanHost) {
+    if (!core) return;
+    if (window.Speech) {
+      try { window.Speech.stop(); } catch (e) {}
+      if (window.Speech.resume) window.Speech.resume();
+      window.Speech.speakWord(core);
+    }
+    showTapMeaning(meanHost, core);
+  }
+
+  function renderTapWords(host, text, meanHost) {
+    if (!host) return;
+    host.innerHTML = "";
+    if (meanHost) { meanHost.hidden = true; meanHost.innerHTML = ""; }
+    var toks = tokenize(text || "");
+    toks.forEach(function (tk, i) {
+      if (tk.lead) host.appendChild(document.createTextNode(tk.lead));
+      if (tk.core) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "tap-word";
+        b.textContent = tk.core;
+        b.addEventListener("click", function () {
+          var ons = host.querySelectorAll(".tap-word.is-on");
+          for (var k = 0; k < ons.length; k++) ons[k].classList.remove("is-on");
+          b.classList.add("is-on");
+          speakTapWord(tk.core, meanHost);
+        });
+        host.appendChild(b);
+      } else {
+        host.appendChild(document.createTextNode(tk.raw || ""));
+      }
+      if (tk.punct) host.appendChild(document.createTextNode(tk.punct));
+      if (i < toks.length - 1) host.appendChild(document.createTextNode(" "));
+    });
+  }
+
   function correctUnit() {
     var u = curUnit();
     if (!u || P.unitDone) return;
@@ -1125,7 +1184,7 @@
     setDockNextLabel("下一题");
 
     clearFeedback();
-    $("udWord").textContent = u.text;
+    renderTapWords($("udWord"), u.text, $("udMeaning"));
     $("udWord").classList.toggle("is-long", u.text.length > 16);
     $("udZh").textContent = u.zh || "";
     $("udPillText").textContent = P.wrongCount > 0 ? "写错 " + P.wrongCount + " 次" : "一遍过";
@@ -1719,6 +1778,10 @@
     updateModeTag();
     /* 隐藏结果面板 */
     hideResultPanel();
+    /* 收起上一题遗留的完成页：从听写切到其它模式时不能挡住新题 */
+    var udEl = $("unitDone");
+    if (udEl) udEl.hidden = true;
+    $("practice").classList.remove("is-unit-done");
 
     if (P.mode === "dictation") {
       /* 听写走逐单元题单：一屏一个单元（词 / 词组 / 整句） */
