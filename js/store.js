@@ -144,12 +144,17 @@
     /* ---------- 课程 ---------- */
     courses: function () {
       var seed = (window.SEED && window.SEED.courses) ? window.SEED.courses : [];
-      return seed.concat(state.imported || []);
+      var list = seed.concat(state.imported || []);
+      /* 旧版零散小课本标记为 hidden，不再出现在课程列表，
+         但通过 course(id) 仍可打开（最近练习、收藏来源） */
+      return list.filter(function (c) { return !c.hidden; });
     },
 
     course: function (id) {
+      var seed = (window.SEED && window.SEED.courses) ? window.SEED.courses : [];
+      var all = seed.concat(state.imported || []);
+      for (var i = 0; i < all.length; i++) if (all[i].id === id) return all[i];
       var list = Store.courses();
-      for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
       return list[0] || null;
     },
 

@@ -13,6 +13,7 @@
   var currentSentence = null;
   var tutorSentence = null;
   var courseFilter = "all";
+  var courseQuery = "";
   var detailCourse = null;
 
   /* ===========================================================
@@ -128,11 +129,59 @@
     var host = $("courseGrid");
     host.innerHTML = "";
     var all = window.Store.courses();
+    var titleEl = $("courseListTitle");
+    var kw = courseQuery.trim().toLowerCase();
+
+    /* ---------- 搜索我的课程：按课程名、单元、句子内容一起找 ---------- */
+    if (kw) {
+      var hits = [];
+      all.forEach(function (c) {
+        var sentHits = 0;
+        (c.sentences || []).forEach(function (s) {
+          if ((s.en || "").toLowerCase().indexOf(kw) > -1 || (s.zh || "").indexOf(kw) > -1) sentHits++;
+        });
+        var nameHit = ((c.title || "") + " " + (c.subtitle || "") + " " + (c.tag || "") + " " + (c.intro || ""))
+          .toLowerCase().indexOf(kw) > -1;
+        if (nameHit || sentHits) hits.push({ c: c, sentHits: sentHits, nameHit: nameHit });
+      });
+      hits.sort(function (a, b) {
+        if (a.nameHit !== b.nameHit) return a.nameHit ? -1 : 1;
+        return b.sentHits - a.sentHits;
+      });
+      if (titleEl) titleEl.textContent = "搜索结果";
+
+      if (!hits.length) {
+        host.innerHTML = '<div class="empty">没有找到包含“' + esc(courseQuery.trim()) +
+          "”的课程。换个关键词试试，比如“小学”“过去时”“爱丽丝”。</div>";
+        return;
+      }
+
+      var sBlock = document.createElement("div");
+      sBlock.className = "cat-block";
+      var sHead = document.createElement("div");
+      sHead.className = "cat-head";
+      var sentTotal = hits.reduce(function (a, h) { return a + h.sentHits; }, 0);
+      sHead.innerHTML = "<div><h3>“" + esc(courseQuery.trim()) + "”</h3><p>找到 " + hits.length +
+        " 门课程" + (sentTotal ? "，句子命中 " + sentTotal + " 句" : "") + "</p></div>";
+      sBlock.appendChild(sHead);
+
+      var sGrid = document.createElement("div");
+      sGrid.className = "course-grid";
+      hits.forEach(function (h) { sGrid.appendChild(courseCard(h.c, h.sentHits)); });
+      sBlock.appendChild(sGrid);
+      host.appendChild(sBlock);
+      return;
+    }
+
     var cats = catList().filter(function (cat) {
       return all.some(function (c) { return catOf(c) === cat.id; });
     });
 
     var show = courseFilter === "all" ? cats : cats.filter(function (c) { return c.id === courseFilter; });
+    if (titleEl) {
+      var cur = cats.filter(function (c) { return c.id === courseFilter; })[0];
+      titleEl.textContent = cur ? cur.name : "全部课程";
+    }
 
     show.forEach(function (cat) {
       var list = all.filter(function (c) { return catOf(c) === cat.id; });
@@ -173,11 +222,12 @@
 
   function catOf(c) { return c.category || "mine"; }
 
-  function courseCard(c) {
+  function courseCard(c, sentHits) {
     var p = window.Store.progressOf(c.id);
     var total = (c.sentences || []).length;
     var done = (p.done || []).length;
     var pct = total ? Math.round(done / total * 100) : 0;
+    var unitCount = c.units || (c.outline || []).length;
 
     var card = document.createElement("button");
     card.className = "course-card";
@@ -188,9 +238,10 @@
       "</div>" +
       "<h4>" + esc(c.title) + "</h4>" +
       "<p>" + esc(c.subtitle || "") + "</p>" +
+      (sentHits ? '<p class="course-hit">句子命中 ' + sentHits + " 句</p>" : "") +
       '<div class="course-meta">' +
         "<span>" + total + " 句</span>" +
-        "<span>" + (c.outline && c.outline.length ? c.outline.length + " 节大纲" : levelName(c.level)) + "</span>" +
+        "<span>" + (unitCount ? unitCount + " 单元" : levelName(c.level)) + "</span>" +
         '<div class="course-prog"><div class="track"><i style="width:' + pct + '%"></i></div><b>' + pct + "%</b></div>" +
       "</div>";
 
@@ -211,14 +262,15 @@
     var all = window.Store.courses();
     host.innerHTML = "";
 
-    var chips = [{ id: "all", name: "全部" }].concat(catList().filter(function (cat) {
+    var chips = [{ id: "all", name: "全部", icon: "grid" }].concat(catList().filter(function (cat) {
       return all.some(function (c) { return catOf(c) === cat.id; });
     }));
 
     chips.forEach(function (cat) {
       var b = document.createElement("button");
       b.className = "seg-item" + (cat.id === courseFilter ? " is-on" : "");
-      b.textContent = cat.name;
+      var icon = cat.icon || (cat.id === "mine" ? "upload" : "book");
+      b.innerHTML = '<svg><use href="#i-' + icon + '"/></svg><span>' + esc(cat.name) + "</span>";
       b.addEventListener("click", function () { setCourseFilter(cat.id); });
       host.appendChild(b);
     });
@@ -226,6 +278,12 @@
 
   function setCourseFilter(id) {
     courseFilter = id;
+    /* 点分类 = 退出搜索，回到分类浏览 */
+    courseQuery = "";
+    var cs = $("courseSearch");
+    if (cs) cs.value = "";
+    var cc = $("courseSearchClear");
+    if (cc) cc.hidden = true;
     renderCourseChips();
     renderCourses();
   }
@@ -1568,6 +1626,31 @@
     });
 
     /* 课程分类筛选（chips 由 renderCourseChips 动态生成并各自绑定） */
+
+    /* 课程页：搜索我的课程 */
+    var csBox = $("courseSearch");
+    var csClear = $("courseSearchClear");
+    if (csBox) {
+      csBox.addEventListener("input", function () {
+        courseQuery = csBox.value;
+        if (csClear) csClear.hidden = !courseQuery;
+        renderCourses();
+      });
+      csBox.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") { e.preventDefault(); csBox.blur(); }
+        if (e.key === "Escape") {
+          csBox.value = ""; courseQuery = "";
+          if (csClear) csClear.hidden = true;
+          renderCourses();
+        }
+      });
+    }
+    if (csClear) csClear.addEventListener("click", function () {
+      if (csBox) { csBox.value = ""; csBox.focus(); }
+      courseQuery = "";
+      csClear.hidden = true;
+      renderCourses();
+    });
 
     /* 音标专题 */
     qa("#phAccent .seg-item").forEach(function (b) {

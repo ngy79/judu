@@ -195,8 +195,13 @@
           </div>
           <button class="btn btn-ghost" data-view="import"><svg><use href="#i-upload"/></svg>导入课程</button>
         </div>
+        <div class="course-search">
+          <svg><use href="#i-search"/></svg>
+          <input id="courseSearch" type="search" placeholder="搜索我的课程：名称、单元或句子" autocomplete="off" enterkeyhint="search">
+          <button class="cs-clear" id="courseSearchClear" type="button" aria-label="清空搜索" hidden><svg><use href="#i-close"/></svg></button>
+        </div>
         <div class="section-head" id="courses">
-          <h2>全部课程</h2>
+          <h2 id="courseListTitle">全部课程</h2>
           <div class="seg seg-cat" id="courseFilter"></div>
         </div>
         <div class="course-groups" id="courseGrid"></div>
@@ -998,8 +1003,19 @@ My name is Li Ming. | 我叫李明。"></textarea>
 
 <div class="toast" id="toast"></div>
 
-<script defer src="js/data.js?v=20261212i"></script>
-<script defer src="js/scenery.js?v=20261212i"></script>
+<script defer src="js/data.js?v=20261212j"></script>
+<script defer src="js/lib-core.js?v=20261212j"></script>
+<script defer src="js/lib-primary-a.js?v=20261212j"></script>
+<script defer src="js/lib-primary-b.js?v=20261212j"></script>
+<script defer src="js/lib-junior.js?v=20261212j"></script>
+<script defer src="js/lib-senior.js?v=20261212j"></script>
+<script defer src="js/lib-classic-a.js?v=20261212j"></script>
+<script defer src="js/lib-classic-b.js?v=20261212j"></script>
+<script defer src="js/lib-rhyme.js?v=20261212j"></script>
+<script defer src="js/lib-daily-extra.js?v=20261212j"></script>
+<script defer src="js/lib-exam.js?v=20261212j"></script>
+<script defer src="js/lib-grammar-extra.js?v=20261212j"></script>
+<script defer src="js/scenery.js?v=20261212j"></script>
 <script defer src="js/dict.js?v=20261212i"></script>
 <script defer src="js/phonetics.js?v=20261212i"></script>
 <script defer src="js/store.js?v=20261212i"></script>
