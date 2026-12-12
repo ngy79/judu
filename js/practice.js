@@ -1210,6 +1210,11 @@
     $("practice").classList.add("is-unit-done");
     syncUnitFav();
     window.Sfx.success();
+    /* 完成单词后立刻读一遍这个词，强化音形对应 */
+    if (u.kind === "word" && window.Speech) {
+      if (window.Speech.resume) window.Speech.resume();
+      window.Speech.speakWord(u.text);
+    }
 
     if (u.kind === "sentence") {
       window.Store.markDone(P.course.id, P.idx, true, P.mode);
@@ -1851,6 +1856,11 @@
     if (inp.value.toLowerCase() === word.toLowerCase()) {
       P.typingIdx++;
       inp.value = "";
+      /* 完成一个单词后立刻读一遍刚打完的词（含最后一个） */
+      if (window.Store.state.settings.autoPlayWord && window.Speech) {
+        if (window.Speech.resume) window.Speech.resume();
+        window.Speech.speakWord(word);
+      }
       if (P.typingIdx >= P.typingWords.length) {
         P.finished = true;
         hideVK();
@@ -1862,7 +1872,6 @@
         return;
       }
       paintTypingWord();
-      if (window.Store.state.settings.autoPlayWord) window.Speech.speakWord(P.typingWords[P.typingIdx]);
     }
   }
 

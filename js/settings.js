@@ -320,7 +320,7 @@
           sw(S().autoPlayNext, function (v) { set("autoPlayNext", v); })));
         w.appendChild(row("点击单词发音", "整句读完后再点听写区域的下划线才会发音，避免打断整句",
           sw(S().clickWordPlay, function (v) { set("clickWordPlay", v); })));
-        w.appendChild(row("切换单词自动播放", "打字练习中每换一个单词自动发音",
+        w.appendChild(row("完成单词自动发音", "打字练习中每答对一个单词，立刻朗读这个词",
           sw(S().autoPlayWord, function (v) { set("autoPlayWord", v); })));
         return w;
       })()));
