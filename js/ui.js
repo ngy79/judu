@@ -292,10 +292,8 @@
           '<span class="lib-main"><b>' + esc(o.s.en) + "</b><small>" + esc(o.s.zh || "") + "</small></span>" +
           '<span class="lib-go"><svg><use href="#i-play"/></svg></span>';
         b.addEventListener("click", function () {
-          window.Practice.open({
-            courseId: c.id, idx: o.i,
-            mode: window.Store.state.lastMode
-          });
+          /* 从句子库进入课程：先选练习模式 */
+          openModeModal(c.id, o.i);
         });
         box.appendChild(b);
       });
@@ -415,7 +413,8 @@
         "<small>" + esc(c.title) + " · 第 " + (item.idx + 1) + " 句</small></span>" +
         '<span class="recent-score">' + (item.correct ? "✓ 正确" : "已看答案") + "</span>";
       row.addEventListener("click", function () {
-        window.Practice.open({ courseId: item.courseId, idx: item.idx, mode: window.Store.state.lastMode });
+        /* 最近练习：先选练习模式再进入 */
+        openModeModal(item.courseId, item.idx);
       });
       host.appendChild(row);
     });
@@ -697,7 +696,8 @@
     if (!curWord || !curWord.examples || !curWord.examples.length) return;
     var e = curWord.examples[0];
     closeMask("maskWordDetail");
-    window.Practice.open({ courseId: e.courseId, idx: e.idx, mode: "dictation" });
+    /* 单词例句：先选练习模式 */
+    openModeModal(e.courseId, e.idx, "dictation");
   }
 
   function renderMe() {
@@ -895,7 +895,8 @@
         window.Speech.speak(it.en);
       });
       q(".ph-go", card).addEventListener("click", function () {
-        window.Practice.open({ courseId: courseId, idx: idx, mode: "dictation", level: "beginner" });
+        /* 音标专题进入练习：先选练习模式 */
+        openModeModal(courseId, idx, "dictation", "beginner");
       });
 
       grid.appendChild(card);
@@ -1470,7 +1471,8 @@
       });
     });
     if (hit) {
-      window.Practice.open({ courseId: hit.courseId, idx: hit.idx, mode: window.Store.state.lastMode });
+      /* 搜索结果进入课程：先选练习模式 */
+      openModeModal(hit.courseId, hit.idx);
       $("globalSearch").value = "";
     } else {
       renderCourses();
@@ -1557,10 +1559,8 @@
     if (phGo) phGo.addEventListener("click", function () {
       var first = visiblePhonemes()[0];
       var idx = first ? window.Phonetics.indexOf(first) : 0;
-      window.Practice.open({
-        courseId: window.Phonetics.courseId(phAccent),
-        idx: idx, mode: "dictation", level: "beginner"
-      });
+      /* 音标专题进入练习：先选练习模式 */
+      openModeModal(window.Phonetics.courseId(phAccent), idx, "dictation", "beginner");
     });
 
     /* 课程详情 */
@@ -1596,7 +1596,8 @@
       var p = window.Store.progressOf(last);
       var c = window.Store.course(last);
       var idx = Math.min((p.done || []).length, (c.sentences || []).length - 1);
-      window.Practice.open({ courseId: last, idx: Math.max(0, idx), mode: window.Store.state.lastMode });
+      /* 继续练习：先弹出练习模式选择 */
+      openModeModal(last, Math.max(0, idx));
     });
     $("btnHeroPlay").addEventListener("click", function (e) {
       e.stopPropagation();
@@ -1613,7 +1614,8 @@
       var p = window.Store.progressOf(last);
       var c = window.Store.course(last);
       var idx = Math.min((p.done || []).length, (c.sentences || []).length - 1);
-      window.Practice.open({ courseId: last, idx: Math.max(0, idx), mode: window.Store.state.lastMode });
+      /* 首页继续学习卡片：先弹出练习模式选择 */
+      openModeModal(last, Math.max(0, idx));
     });
     $("hmSwap").addEventListener("click", function () {
       recoOffset += 3;
