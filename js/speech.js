@@ -278,8 +278,9 @@
 
       /* 固定音色优先：内置内容全部走预合成的同一神经音色；
          Android 上即使没有内置文本也走在线 MP3，避免系统无声或换声 */
+      var hasClip = !!(window.WebTTS && window.WebTTS.hasClip && window.WebTTS.hasClip(text));
       if (window.WebTTS && window.WebTTS.available() &&
-          (isAndroid || (window.WebTTS.hasPack && window.WebTTS.hasPack(text)))) {
+          (hasClip || isAndroid || (window.WebTTS.hasPack && window.WebTTS.hasPack(text)))) {
         if (synth) { try { synth.cancel(); } catch (e) {} }
         webFallback(text, rate, resolve, mySeq);
         return;

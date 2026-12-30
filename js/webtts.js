@@ -295,6 +295,63 @@
 
   function hasPack(text) { return !!packInfo(text); }
 
+  /* -----------------------------------------------------------
+     原声音频片段（新概念等外挂资源）：{u: mp3 地址, s: 开始秒, e: 结束秒}
+     播放同一课 mp3，定位到 s 秒开始，到 e 秒停止 —— 手机也听到原声
+     ----------------------------------------------------------- */
+  function clipInfo(text) {
+    var m = window.NCE_CLIPS;
+    if (!m) return null;
+    var t = String(text || "").replace(/\s+/g, " ").trim();
+    if (!t) return null;
+    return m[t] || m[t.toLowerCase()] || null;
+  }
+  function hasClip(text) { return !!clipInfo(text); }
+
+  function playClip(clip, rate, mySeq, resolve) {
+    var a = audioEl();
+    cur = a;
+    a.preload = "auto";
+    try { a.muted = false; a.volume = 1; a.playbackRate = 1; } catch (e) {}
+    var started = false, settled = false, stopTimer = null, loadTimer = null;
+    var rateUsed = Math.max(0.6, Math.min(1.5, rate || 1));
+    var s = Math.max(0, Number(clip.s) || 0);
+    var e = Math.max(s + 0.3, Number(clip.e) || s + 6);
+
+    function finish(ok) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(loadTimer); clearTimeout(stopTimer);
+      a.ontimeupdate = null;
+      try { a.pause(); } catch (err) {}
+      resolve(ok);
+    }
+
+    loadTimer = setTimeout(function () { if (!started) finish(false); }, 5000);
+
+    a.oncanplay = function () {
+      if (settled || started || mySeq !== seq) return;
+      started = true;
+      clearTimeout(loadTimer);
+      try {
+        a.preservesPitch = true; a.mozPreservesPitch = true; a.webkitPreservesPitch = true;
+        a.playbackRate = rateUsed;
+        a.currentTime = s;
+      } catch (err) {}
+      var p = a.play();
+      if (p && p.catch) p.catch(function () { unlocked = false; finish(false); });
+      stopTimer = setTimeout(function () { finish(true); }, Math.max(0.3, (e - s) / rateUsed) * 1000 + 250);
+    };
+    a.ontimeupdate = function () {
+      if (settled || mySeq !== seq) return;
+      if (a.currentTime >= e - 0.03) finish(true);
+    };
+    a.onended = function () { if (mySeq === seq) finish(true); };
+    a.onerror = function () { finish(false); };
+
+    try { a.src = clip.u; a.load(); } catch (err) { finish(false); }
+  }
+
   /* 预取：把音频提前拉进内存，真正播放时几乎零等待 */
   var prefetched = {};
   function prefetch(text, rate) {
@@ -502,8 +559,13 @@
       stopSource();
 
       var trimmed = String(text).trim();
-      var pack = packInfo(trimmed);
       var mySeq = ++seq;
+
+      /* 原声片段优先（新概念等）：同一课 mp3 按时间段播放 */
+      var clip = clipInfo(trimmed);
+      if (clip) { playClip(clip, rate, mySeq, resolve); return; }
+
+      var pack = packInfo(trimmed);
 
       /* 默认语速 + 本地语音包：走 WebAudio，点击即响 */
       if (pack && Math.abs((rate || 1) - 1) <= 0.03 && audioCtx()) {
@@ -523,6 +585,7 @@
     preload: preload,
     prefetch: prefetch,
     hasPack: hasPack,
+    hasClip: hasClip,
     packReady: function () { return !!(window.AudioPack && window.AudioPack.index); },
     packLabel: function () {
       if (!window.AudioPack) return "";

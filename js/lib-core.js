@@ -9,6 +9,7 @@
   if (!S) return;
 
   S.categories = [
+    { id: "nce", name: "新概念英语", icon: "book", desc: "全四册逐课导入，听原声、写整句，经典教材一次练透" },
     { id: "primary", name: "小学课本", icon: "book", desc: "三到六年级，每册四个单元，从打招呼一路读到小短文" },
     { id: "junior", name: "初中课本", icon: "cards", desc: "七上到九年级，单元同步，中考考点都藏在句子里" },
     { id: "senior", name: "高中课本", icon: "article", desc: "必修一到必修三，长难句与高考句型逐句吃透" },
@@ -41,8 +42,10 @@
         var lines = u.lines || [];
         if (!lines.length) return;
         lines.forEach(function (ln) {
-          if (typeof ln === "string") sentences.push({ en: ln, zh: "" });
-          else sentences.push({ en: ln[0], zh: ln[1] || "" });
+          if (typeof ln === "string") { sentences.push({ en: ln, zh: "" }); return; }
+          var s = { en: ln[0], zh: ln[1] || "" };
+          if (ln[2]) s.audio = ln[2];   /* 原声音频片段 {u: mp3 地址, s: 开始秒, e: 结束秒} */
+          sentences.push(s);
         });
         outline.push({ title: u.title, desc: u.desc || "", from: from, to: from + lines.length });
         from += lines.length;
