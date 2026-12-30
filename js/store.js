@@ -51,6 +51,7 @@
     images: {},
     progress: {},
     history: [],
+    study: {},        // 每日学习时长（秒）：{ "2026-12-30": 1320 }
     imported: [],
     lastCourse: "c1",
     lastMode: "dictation",
@@ -333,6 +334,58 @@
         d.setDate(d.getDate() - 1);
       }
       return n;
+    },
+
+    /* ---------- 学习时长与签到 ---------- */
+    CHECKIN_MINUTES: 20,
+
+    addStudySeconds: function (sec) {
+      sec = Math.round(sec || 0);
+      if (sec <= 0) return;
+      var k = dayKey();
+      var before = state.study[k] || 0;
+      var after = before + sec;
+      state.study[k] = after;
+      persist();
+      /* 每满 1 分钟才通知界面刷新，避免每 15 秒重绘一次 */
+      if (Math.floor(before / 60) !== Math.floor(after / 60)) emit();
+    },
+
+    studyMinutes: function (day) {
+      return Math.floor((state.study[day] || 0) / 60);
+    },
+
+    isCheckedIn: function (day) {
+      return (state.study[day] || 0) >= 20 * 60;
+    },
+
+    checkinStreak: function () {
+      var n = 0;
+      var d = new Date();
+      if (!Store.isCheckedIn(dayKey(d))) d.setDate(d.getDate() - 1);
+      while (Store.isCheckedIn(dayKey(d))) {
+        n++;
+        d.setDate(d.getDate() - 1);
+      }
+      return n;
+    },
+
+    monthCheckin: function (year, month) {
+      var days = new Date(year, month + 1, 0).getDate();
+      var todayKey = dayKey();
+      var out = [];
+      for (var i = 1; i <= days; i++) {
+        var k = dayKey(new Date(year, month, i));
+        out.push({
+          day: i,
+          key: k,
+          minutes: Store.studyMinutes(k),
+          checked: Store.isCheckedIn(k),
+          isToday: k === todayKey,
+          future: k > todayKey
+        });
+      }
+      return out;
     },
 
     totals: function () {

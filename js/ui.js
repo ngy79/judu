@@ -537,6 +537,53 @@
      首页仪表盘 / 单词模块 / 我的
      =========================================================== */
   var recoOffset = 0;
+  var calOffset = 0;   /* 签到日历：0 = 本月，-1 = 上个月 */
+
+  function pad2(n) { return n < 10 ? "0" + n : "" + n; }
+  function dayStr(d) {
+    return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+  }
+
+  /* 学习签到日历：每天学满 20 分钟自动点亮一格 */
+  function renderCheckin() {
+    var sub = $("checkinSub"), title = $("calTitle"), grid = $("calGrid");
+    if (!grid || !window.Store || !window.Store.monthCheckin) return;
+    var now = new Date();
+    var base = new Date(now.getFullYear(), now.getMonth() + calOffset, 1);
+    var y = base.getFullYear(), m = base.getMonth();
+    var need = window.Store.CHECKIN_MINUTES || 20;
+
+    if (title) title.textContent = y + " 年 " + (m + 1) + " 月";
+
+    var todayMin = window.Store.studyMinutes(dayStr(now));
+    if (sub) {
+      if (todayMin >= need) sub.textContent = "今日已学 " + todayMin + " 分钟 · 已签到 ✓";
+      else sub.textContent = "今日已学 " + todayMin + " 分钟 · 还差 " + (need - todayMin) + " 分钟签到";
+    }
+
+    grid.innerHTML = "";
+    /* 周一开头：先把 1 号之前的空格补上 */
+    var lead = (new Date(y, m, 1).getDay() + 6) % 7;
+    for (var b = 0; b < lead; b++) {
+      var blank = document.createElement("span");
+      blank.className = "cal-cell is-blank";
+      grid.appendChild(blank);
+    }
+
+    window.Store.monthCheckin(y, m).forEach(function (d) {
+      var cell = document.createElement("span");
+      var cls = "cal-cell";
+      if (d.future) cls += " is-future";
+      if (d.checked) cls += " is-on";
+      else if (d.minutes > 0) cls += " is-part";
+      if (d.isToday) cls += " is-today";
+      cell.className = cls;
+      cell.title = d.key + " · 学习 " + d.minutes + " 分钟" + (d.checked ? "（已签到）" : "");
+      cell.innerHTML = '<b>' + d.day + "</b>" +
+        (d.checked ? '<i class="cal-ok">✓</i>' : (d.minutes > 0 ? '<i class="cal-min">' + d.minutes + "′</i>" : ""));
+      grid.appendChild(cell);
+    });
+  }
   var wordCache = null;
   var wordStamp = "";
   var curWord = null;
@@ -598,6 +645,7 @@
     }
 
     renderRecos();
+    renderCheckin();
   }
 
   function renderRecos() {
@@ -1912,6 +1960,16 @@
     $("hmSwap").addEventListener("click", function () {
       recoOffset += 3;
       renderRecos();
+    });
+
+    /* 签到日历翻月 */
+    if ($("calPrev")) $("calPrev").addEventListener("click", function () {
+      calOffset = Math.max(-24, calOffset - 1);
+      renderCheckin();
+    });
+    if ($("calNext")) $("calNext").addEventListener("click", function () {
+      calOffset = Math.min(0, calOffset + 1);
+      renderCheckin();
     });
 
     /* 单词模块 */

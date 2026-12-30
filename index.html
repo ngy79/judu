@@ -6,7 +6,7 @@
 <title>句读 · 整句听写</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2300A870'/%3E%3Ctext x='16' y='23' font-size='19' font-family='serif' fill='white' text-anchor='middle'%3E%E5%8F%A5%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/base.css?v=20261212k">
-<link rel="stylesheet" href="css/layout.css?v=20261212k">
+<link rel="stylesheet" href="css/layout.css?v=20261230b">
 <link rel="stylesheet" href="css/practice.css?v=20261212k">
 <link rel="stylesheet" href="css/reading.css?v=20261212k">
 <script>
@@ -159,6 +159,27 @@
             <div class="hm-heat-grid" id="hmHeat"></div>
           </div>
         </div>
+
+        <section class="checkin-card" id="checkinCard">
+          <div class="checkin-head">
+            <div>
+              <h3>学习签到</h3>
+              <p id="checkinSub">今日已学 0 分钟 · 满 20 分钟自动签到</p>
+            </div>
+            <div class="cal-nav">
+              <button type="button" id="calPrev" aria-label="上个月">‹</button>
+              <span id="calTitle"></span>
+              <button type="button" id="calNext" aria-label="下个月">›</button>
+            </div>
+          </div>
+          <div class="cal-week"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+          <div class="cal-grid" id="calGrid"></div>
+          <div class="cal-legend">
+            <span><i class="lg lg-on"></i>已签到</span>
+            <span><i class="lg lg-part"></i>学了一点</span>
+            <span><i class="lg lg-today"></i>今天</span>
+          </div>
+        </section>
 
         <div class="hm-sec-head">
           <h2>继续学习</h2>
@@ -1003,7 +1024,7 @@ My name is Li Ming. | 我叫李明。"></textarea>
 <script defer src="js/dict-ext.js?v=20261212k"></script>
 <script defer src="js/dict.js?v=20261212k"></script>
 <script defer src="js/phonetics.js?v=20261212k"></script>
-<script defer src="js/store.js?v=20261212k"></script>
+<script defer src="js/store.js?v=20261230b"></script>
 <script defer src="js/sfx.js?v=20261212k"></script>
 <script defer src="js/audio-pack.js?v=20261212k"></script>
 <script defer src="js/webtts.js?v=20261230a"></script>
@@ -1013,8 +1034,8 @@ My name is Li Ming. | 我叫李明。"></textarea>
 <script defer src="js/vkbd.js?v=20261212k"></script>
 <script defer src="js/settings.js?v=20261212k"></script>
 <script defer src="js/importer.js?v=20261212k"></script>
-<script defer src="js/ui.js?v=20261212k"></script>
+<script defer src="js/ui.js?v=20261230b"></script>
 <script defer src="js/reading.js?v=20261212k"></script>
-<script defer src="js/app.js?v=20261212k"></script>
+<script defer src="js/app.js?v=20261230b"></script>
 </body>
 </html>

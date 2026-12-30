@@ -27,6 +27,17 @@
 
     window.UI.init();
     window.Importer.init();
+
+    /* 学习时长统计：练习界面打开且页面可见时，每 15 秒累计一次；
+       当天累计满 20 分钟自动签到（见 Store.isCheckedIn） */
+    (function trackStudy() {
+      var TICK = 15;
+      setInterval(function () {
+        if (document.visibilityState !== "visible") return;
+        if (!window.Practice || !window.Practice.state || !window.Practice.state.open) return;
+        if (window.Store && window.Store.addStudySeconds) window.Store.addStudySeconds(TICK);
+      }, TICK * 1000);
+    })();
     window.UI.refreshHome();
     /* 触屏设备启用内置虚拟键盘（整句听写模式） */
     if (window.VKeyboard) window.VKeyboard.init();
