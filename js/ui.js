@@ -1992,9 +1992,8 @@
       b.addEventListener("click", function () { window.Settings.switchTab(b.dataset.tab); });
     });
 
-    /* 练习工具条 */
+    /* 练习工具条：只保留「播放 / 更多 / 提交」，其余收进更多弹窗 */
     $("pBack").addEventListener("click", function () { window.Practice.close(); });
-    $("btnPrev").addEventListener("click", function () { window.Practice.prev(); });
     $("btnNext").addEventListener("click", function () {
       var st = window.Practice.state;
       /* 练习中这颗按钮就是「提交」：一次判完整句对错 */
@@ -2005,12 +2004,28 @@
       window.Practice.next();
     });
     $("btnReplay").addEventListener("click", function () { window.Practice.replay(); });
-    $("btnStagePlay").addEventListener("click", function () { window.Practice.speakWords(); });
-    $("btnWordLook").addEventListener("click", function () { window.Practice.lookupCurrent(); });
     $("btnGrammarToggle").addEventListener("click", function () { window.Practice.toggleGrammar(); });
-    $("btnReveal").addEventListener("click", function () { window.Practice.reveal(); });
-    $("btnMasterDock").addEventListener("click", function () { window.Practice.master(); });
-    $("btnHint").addEventListener("click", function () { window.Practice.toggleHint(); });
+
+    /* 更多弹窗 */
+    function closeMorePop() { var mp = $("morePop"); if (mp) mp.hidden = true; }
+    $("btnMore").addEventListener("click", function (e) {
+      e.stopPropagation();
+      var mp = $("morePop");
+      if (!mp) return;
+      mp.hidden = !mp.hidden;
+      $("btnMore").classList.toggle("is-on", !mp.hidden);
+    });
+    $("btnMorePrev").addEventListener("click", function () { closeMorePop(); window.Practice.prev(); });
+    $("btnMoreSkip").addEventListener("click", function () { closeMorePop(); window.Practice.skip(); });
+    $("btnMoreHint").addEventListener("click", function () { closeMorePop(); window.Practice.toggleHint(); });
+    $("btnMoreMaster").addEventListener("click", function () { closeMorePop(); window.Practice.master(); });
+    document.addEventListener("click", function (e) {
+      var mp = $("morePop");
+      if (!mp || mp.hidden) return;
+      if (e.target.closest("#morePop") || e.target.closest("#btnMore")) return;
+      closeMorePop();
+      $("btnMore").classList.remove("is-on");
+    });
     /* 课时完成成功页 */
     $("ldNext").addEventListener("click", function () { window.Practice.lessonStep(1); });
     $("ldPrev").addEventListener("click", function () { window.Practice.lessonStep(-1); });

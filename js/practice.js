@@ -233,9 +233,9 @@
   }
 
   function renderGrammar() {
-    var st = window.Store.state.settings;
     var strip = $("grammarStrip");
-    if (st.showGrammar && P.sentence.chunks && P.sentence.chunks.length) {
+    /* 语法词块默认展示（带颜色），不再依赖设置开关 */
+    if (P.sentence.chunks && P.sentence.chunks.length) {
       strip.hidden = false;
       window.Grammar.renderStrip(P.sentence.chunks, $("gsInner"));
     } else {
@@ -337,7 +337,6 @@
   function paintSlots() {
     var st = window.Store.state.settings;
     var showIpa = st.showWordIpa;
-    var showGramColor = (P.revealed || P.finished) && st.showGrammar !== false;
     P.tokens.forEach(function (tk, i) {
       var s = P.slotEls[i];
       if (!s) return;
@@ -353,8 +352,8 @@
          - 初级/高级：答案揭晓后才显示颜色
          - 已揭晓或完成时：文字也着色 */
       var tone = P.wordTones && P.wordTones[i];
-      var showToneLine = (P.level === "intermediate") || P.revealed || P.finished;
-      var showToneText = (P.revealed || P.finished) && st.showGrammar !== false;
+      var showToneLine = true;
+      var showToneText = true;
       ["t-mint", "t-pink", "t-blue", "t-violet", "t-amber",
        "tl-mint", "tl-pink", "tl-blue", "tl-violet", "tl-amber"].forEach(function (c) {
         s.classList.remove(c);
@@ -1005,7 +1004,7 @@
 
   /* 答案提示按钮的高亮状态 */
   function syncHintBtn() {
-    var b = document.getElementById("btnHint");
+    var b = document.getElementById("btnMoreHint");
     if (b) b.classList.toggle("is-on", !!P.hintOn);
   }
 
@@ -2009,6 +2008,10 @@
 
       P.open = true;
       P.hintOn = false;
+      var mp = document.getElementById("morePop");
+      if (mp) mp.hidden = true;
+      var mb = document.getElementById("btnMore");
+      if (mb) mb.classList.remove("is-on");
       $("practice").hidden = false;
       document.body.classList.add("in-practice");
       document.body.style.overflow = "hidden";
@@ -2064,6 +2067,12 @@
     goto: goto,
     retry: retryUnit,
     submit: function () { if (P.mode === "dictation") checkAll(); },
+
+    /* 跳过本题：直接进入下一题 */
+    skip: function () {
+      if (!P.open) return;
+      next();
+    },
 
     replay: function () {
       if (!P.sentence) return;
@@ -2160,12 +2169,18 @@
       else showLessonDone();
     },
 
-    /* 答案提示：临时灰字，点一下开、再点关 */
+    /* 提示：直接把答案填出来并显示在顶部，点「提交」即完成 */
     toggleHint: function () {
       if (!P.open || P.mode !== "dictation" || !P.sentence) return;
-      P.hintOn = !P.hintOn;
-      syncHintBtn();
+      if (P.unitDone) return;
+      P.slots.forEach(function (s, i) {
+        if (!s.right) { s.typed = P.tokens[i].core; s.wrong = false; }
+      });
+      P.revealed = true;
+      P.hintOn = true;
       paintUnit();
+      showReveal();
+      setFeedback("hint", "答案已显示，点「提交」即可提交");
       sfx();
     },
 

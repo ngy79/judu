@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>句读 · 整句听写</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2300A870'/%3E%3Ctext x='16' y='23' font-size='19' font-family='serif' fill='white' text-anchor='middle'%3E%E5%8F%A5%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/base.css?v=20261212k">
-<link rel="stylesheet" href="css/layout.css?v=20261230b">
-<link rel="stylesheet" href="css/practice.css?v=20261212k">
-<link rel="stylesheet" href="css/reading.css?v=20261212k">
+<link rel="stylesheet" href="css/base.css?v=20261230c">
+<link rel="stylesheet" href="css/layout.css?v=20261230c">
+<link rel="stylesheet" href="css/practice.css?v=20261230c">
+<link rel="stylesheet" href="css/reading.css?v=20261230c">
 <script>
   /* 兜底：脚本异常时也不要一直卡在骨架页 */
   setTimeout(function () {
@@ -544,6 +544,14 @@ My name is Li Ming. | 我叫李明。"></textarea>
     <div class="p-bar" id="pBar"><i id="pProgressBar"></i></div>
   </header>
 
+  <!-- 答案显示在练习界面顶部 -->
+  <div class="answer-reveal" id="answerReveal" hidden>
+    <span class="ar-label">答案</span>
+    <p class="ar-en" id="arEn"></p>
+    <p class="ar-zh" id="arZh"></p>
+    <p class="ar-meaning" id="arMeaning" hidden></p>
+  </div>
+
   <div class="p-scene" id="pScene" aria-hidden="true"></div>
 
   <div class="p-stage" id="pStage">
@@ -622,13 +630,6 @@ My name is Li Ming. | 我叫李明。"></textarea>
 
       <div class="feedback" id="feedback" hidden></div>
 
-      <div class="answer-reveal" id="answerReveal" hidden>
-        <span class="ar-label">答案</span>
-        <p class="ar-en" id="arEn"></p>
-        <p class="ar-zh" id="arZh"></p>
-        <p class="ar-meaning" id="arMeaning" hidden></p>
-      </div>
-
       <!-- 答题结果面板 -->
       <div class="result-panel" id="resultPanel" hidden>
         <div class="res-head">
@@ -667,31 +668,24 @@ My name is Li Ming. | 我叫李明。"></textarea>
          inputmode="text" enterkeyhint="done" aria-hidden="true" tabindex="-1">
 
   <footer class="p-dock">
-    <button class="dock-item" id="btnPrev">
-      <i class="di-b"><svg><use href="#i-left"/></svg></i><span>上一题</span>
-    </button>
-    <button class="dock-item" id="btnStagePlay">
-      <i class="di-b"><svg><use href="#i-volume"/></svg></i><span>逐词朗读</span>
-    </button>
-    <button class="dock-item" id="btnWordLook">
-      <i class="di-b"><svg><use href="#i-notebook"/></svg></i><span>生词</span>
-    </button>
     <button class="dock-item is-on" id="btnReplay">
       <i class="di-b"><svg><use href="#i-play"/></svg></i><span>播放</span>
     </button>
-    <button class="dock-item" id="btnReveal">
-      <i class="di-b"><svg><use href="#i-eye"/></svg></i><span>答案</span>
-    </button>
-    <button class="dock-item" id="btnMasterDock">
-      <i class="di-b"><svg><use href="#i-check"/></svg></i><span>掌握</span>
-    </button>
-    <button class="dock-item" id="btnHint" title="答案提示">
-      <i class="di-b"><svg><use href="#i-bulb"/></svg></i><span>提示</span>
+    <button class="dock-item" id="btnMore" title="更多">
+      <i class="di-b"><svg><use href="#i-grid"/></svg></i><span>更多</span>
     </button>
     <button class="dock-next" id="btnNext">
-      <svg><use href="#i-right"/></svg><span>下一题</span>
+      <svg><use href="#i-right"/></svg><span>提交</span>
     </button>
   </footer>
+
+  <!-- 更多弹窗：浮在右下角，不遮挡练习区 -->
+  <div class="more-pop" id="morePop" hidden>
+    <button class="more-item" id="btnMorePrev"><svg><use href="#i-left"/></svg><span>上一题</span></button>
+    <button class="more-item" id="btnMoreSkip"><svg><use href="#i-right"/></svg><span>跳过本题</span></button>
+    <button class="more-item" id="btnMoreHint"><svg><use href="#i-bulb"/></svg><span>提示 · 直接显示答案</span></button>
+    <button class="more-item" id="btnMoreMaster"><svg><use href="#i-check"/></svg><span>标记掌握</span></button>
+  </div>
 </section>
 
 <div class="mask" id="maskCourse" hidden>
@@ -1007,35 +1001,35 @@ My name is Li Ming. | 我叫李明。"></textarea>
 
 <div class="toast" id="toast"></div>
 
-<script defer src="js/data.js?v=20261212k"></script>
-<script defer src="js/lib-core.js?v=20261230a"></script>
-<script defer src="js/data-nce.js?v=20261230a"></script>
-<script defer src="js/lib-primary-a.js?v=20261212k"></script>
-<script defer src="js/lib-primary-b.js?v=20261212k"></script>
-<script defer src="js/lib-junior.js?v=20261212k"></script>
-<script defer src="js/lib-senior.js?v=20261212k"></script>
-<script defer src="js/lib-classic-a.js?v=20261212k"></script>
-<script defer src="js/lib-classic-b.js?v=20261212k"></script>
-<script defer src="js/lib-rhyme.js?v=20261212k"></script>
-<script defer src="js/lib-daily-extra.js?v=20261212k"></script>
-<script defer src="js/lib-exam.js?v=20261212k"></script>
-<script defer src="js/lib-grammar-extra.js?v=20261212k"></script>
-<script defer src="js/scenery.js?v=20261212k"></script>
-<script defer src="js/dict-ext.js?v=20261212k"></script>
-<script defer src="js/dict.js?v=20261212k"></script>
-<script defer src="js/phonetics.js?v=20261212k"></script>
-<script defer src="js/store.js?v=20261230b"></script>
-<script defer src="js/sfx.js?v=20261212k"></script>
-<script defer src="js/audio-pack.js?v=20261212k"></script>
-<script defer src="js/webtts.js?v=20261230a"></script>
-<script defer src="js/speech.js?v=20261230a"></script>
-<script defer src="js/grammar.js?v=20261212k"></script>
-<script defer src="js/practice.js?v=20261212k"></script>
-<script defer src="js/vkbd.js?v=20261212k"></script>
-<script defer src="js/settings.js?v=20261212k"></script>
-<script defer src="js/importer.js?v=20261212k"></script>
-<script defer src="js/ui.js?v=20261230b"></script>
-<script defer src="js/reading.js?v=20261212k"></script>
-<script defer src="js/app.js?v=20261230b"></script>
+<script defer src="js/data.js?v=20261230c"></script>
+<script defer src="js/lib-core.js?v=20261230c"></script>
+<script defer src="js/data-nce.js?v=20261230c"></script>
+<script defer src="js/lib-primary-a.js?v=20261230c"></script>
+<script defer src="js/lib-primary-b.js?v=20261230c"></script>
+<script defer src="js/lib-junior.js?v=20261230c"></script>
+<script defer src="js/lib-senior.js?v=20261230c"></script>
+<script defer src="js/lib-classic-a.js?v=20261230c"></script>
+<script defer src="js/lib-classic-b.js?v=20261230c"></script>
+<script defer src="js/lib-rhyme.js?v=20261230c"></script>
+<script defer src="js/lib-daily-extra.js?v=20261230c"></script>
+<script defer src="js/lib-exam.js?v=20261230c"></script>
+<script defer src="js/lib-grammar-extra.js?v=20261230c"></script>
+<script defer src="js/scenery.js?v=20261230c"></script>
+<script defer src="js/dict-ext.js?v=20261230c"></script>
+<script defer src="js/dict.js?v=20261230c"></script>
+<script defer src="js/phonetics.js?v=20261230c"></script>
+<script defer src="js/store.js?v=20261230c"></script>
+<script defer src="js/sfx.js?v=20261230c"></script>
+<script defer src="js/audio-pack.js?v=20261230c"></script>
+<script defer src="js/webtts.js?v=20261230c"></script>
+<script defer src="js/speech.js?v=20261230c"></script>
+<script defer src="js/grammar.js?v=20261230c"></script>
+<script defer src="js/practice.js?v=20261230c"></script>
+<script defer src="js/vkbd.js?v=20261230c"></script>
+<script defer src="js/settings.js?v=20261230c"></script>
+<script defer src="js/importer.js?v=20261230c"></script>
+<script defer src="js/ui.js?v=20261230c"></script>
+<script defer src="js/reading.js?v=20261230c"></script>
+<script defer src="js/app.js?v=20261230c"></script>
 </body>
 </html>
