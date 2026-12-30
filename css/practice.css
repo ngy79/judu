@@ -1275,6 +1275,11 @@ body.vk-open .unit-key-hint { display: none; }
   animation: fbIn .18s var(--ease-out) both;
 }
 .more-pop[hidden] { display: none; }
+/* 虚拟键盘打开时：工具条浮在键盘上方，弹窗也要跟着上移，否则会被键盘挡住 */
+body.vk-open .more-pop {
+  bottom: calc(var(--vk-h, 240px) + 74px + env(safe-area-inset-bottom, 0px));
+  z-index: 130;
+}
 .more-item {
   display: flex; align-items: center; gap: 9px;
   width: 100%;
